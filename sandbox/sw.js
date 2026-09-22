@@ -1,6 +1,6 @@
 // Service Worker - גישת Network First: תמיד מנסה להביא גרסה טרייה מהרשת,
 // ורק כשאין אינטרנט בכלל נופל חזרה לעותק השמור במטמון.
-const CACHE_NAME = 'dorm-maintenance-v1';
+const CACHE_NAME = 'dorm-maintenance-v2';
 const ASSETS = [
   './index.html',
   './manager.html',
@@ -27,8 +27,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // לא נוגעים בבקשות ל-API של Apps Script - תמיד ישירות לרשת
-  if (event.request.url.indexOf('script.google.com') !== -1) return;
+  const requestUrl = new URL(event.request.url);
+  // ה־API וכל מקור חיצוני נשארים תמיד network-only. שומרים רק את app shell המקומי.
+  if (requestUrl.origin !== self.location.origin || event.request.method !== 'GET') return;
 
   event.respondWith(
     fetch(event.request)

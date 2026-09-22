@@ -16,10 +16,13 @@
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js?v=2"></script>
     
     <style>
+        :root { --ink:#172033; --muted:#687386; --line:#e5e9f0; --surface:#ffffff; --soft:#f5f7fb; --blue:#2563eb; --blue-dark:#1d4ed8; --green:#16845a; --red:#c2414c; }
+        * { box-sizing: border-box; }
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            margin: 0; padding: 20px;
-            background-color: #f0f2f5;
+            margin: 0; padding: 22px 14px 42px;
+            color: var(--ink);
+            background: radial-gradient(circle at 80% 0%, #eaf2ff 0, transparent 42%), linear-gradient(145deg, #f7f9fc 0%, #eef2f7 100%);
             position: relative;
             min-height: 100vh;
         }
@@ -37,31 +40,64 @@
             z-index: -1;
             pointer-events: none;
         }
-        .container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
-        h2 { text-align: center; color: #333; margin-top: 0; }
-        .task-card { background: #fdfdfd; margin-bottom: 12px; border-radius: 8px; border: 1px solid #e1e1e1; overflow: hidden; transition: all 0.2s; }
-        .task-header { padding: 15px; font-size: 18px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
-        .task-header:hover { background: #f8f9fa; }
-        .task-actions { padding: 15px; background: #f8f9fa; border-top: 1px solid #eee; display: flex; gap: 10px; }
-        .btn { padding: 12px; border: none; border-radius: 6px; color: white; font-weight: bold; flex: 1; cursor: pointer; font-size: 16px; }
-        .btn-green { background-color: #198754; } .btn-green:hover { background-color: #157347; }
-        .btn-red { background-color: #dc3545; } .btn-red:hover { background-color: #bb2d3b; }
-        .btn-gray { background-color: #6c757d; }
+        .container { max-width: 620px; margin: 0 auto; background: rgba(255,255,255,.94); padding: 24px; border: 1px solid rgba(255,255,255,.9); border-radius: 22px; box-shadow: 0 18px 50px rgba(26,42,74,.10); }
+        h2 { text-align: center; color: var(--ink); margin-top: 0; margin-bottom: 22px; font-size: clamp(25px, 6vw, 32px); letter-spacing: -.02em; }
+        .task-card { background: var(--surface); margin-bottom: 13px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden; transition: transform .2s, box-shadow .2s, border-color .2s; box-shadow: 0 5px 16px rgba(30,45,75,.05); }
+        .task-card:hover { transform: translateY(-1px); box-shadow: 0 9px 24px rgba(30,45,75,.09); }
+        .task-header { padding: 16px; font-size: 18px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .task-header:hover { background: #f8faff; }
+        .task-actions { padding: 14px; background: #f7f9fd; border-top: 1px solid var(--line); display: flex; gap: 10px; }
+        .btn { padding: 13px; border: none; border-radius: 11px; color: white; font-weight: 700; flex: 1; cursor: pointer; font-size: 16px; transition: transform .18s, box-shadow .18s, filter .18s; }
+        .btn:hover { transform: translateY(-1px); filter: brightness(1.03); }
+        .btn-green { background: linear-gradient(135deg, #1a9b6a, var(--green)); box-shadow: 0 7px 14px rgba(22,132,90,.18); } .btn-green:hover { background: linear-gradient(135deg, #22aa79, #11754f); }
+        .btn-red { background: linear-gradient(135deg, #d65360, var(--red)); box-shadow: 0 7px 14px rgba(194,65,76,.16); } .btn-red:hover { background: linear-gradient(135deg, #e15f6c, #ad3542); }
+        .btn-gray { background: #64748b; }
         .hidden { display: none !important; }
-        .first-task-card { border: 2px solid #0056b3; box-shadow: 0 4px 12px rgba(0,86,179,0.15); }
-        .first-task-card .task-header { cursor: default; background: #fff; font-weight: bold; color: #0056b3; font-size: 20px; }
-        .sync-indicator { font-size: 12px; color: #888; text-align: center; margin-bottom: 15px; }
+        .first-task-card { border: 2px solid #7fa8f8; box-shadow: 0 8px 22px rgba(37,99,235,.15); }
+        .first-task-card .task-header { cursor: default; background: linear-gradient(135deg, #fff, #f5f8ff); font-weight: 800; color: #1d4ed8; font-size: 20px; }
+        .sync-indicator { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 15px; }
         .conn-error { font-size: 13px; color: #dc3545; text-align: center; margin-bottom: 15px; background: #fce8ea; border-radius: 8px; padding: 8px; }
-        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 1000; display: flex; align-items: center; justify-content: center; }
-        .modal-content { background: white; padding: 25px; border-radius: 12px; width: 90%; max-width: 400px; box-sizing: border-box; }
-        textarea, input[type="file"] { width: 100%; margin-bottom: 15px; padding: 12px; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-size: 16px; font-family: inherit; }
-        .thumb { max-width: 100%; border-radius: 8px; margin-bottom: 12px; }
+        .status-bar { display:flex; align-items:center; justify-content:center; gap:8px; min-height:34px; padding:7px 10px; margin-bottom:15px; border-radius:8px; font-size:13px; color:#495057; background:#f8f9fa; }
+        .status-bar[data-state="offline"], .status-bar[data-state="error"] { color:#842029; background:#f8d7da; }
+        .status-bar[data-state="syncing"] { color:#664d03; background:#fff3cd; }
+        .status-bar[data-state="online"] { color:#0f5132; background:#d1e7dd; }
+        .status-dot { width:9px; height:9px; border-radius:50%; background:#6c757d; flex:0 0 auto; }
+        .status-bar[data-state="offline"] .status-dot, .status-bar[data-state="error"] .status-dot { background:#dc3545; }
+        .status-bar[data-state="syncing"] .status-dot { background:#fd7e14; }
+        .status-bar[data-state="online"] .status-dot { background:#198754; }
+        .status-retry { width:auto; margin:0; padding:5px 10px; font-size:12px; background:#0056b3; }
+        .status-retry.hidden { display:none; }
+        .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        button:focus-visible, [role="button"]:focus-visible, input:focus-visible, textarea:focus-visible { outline:3px solid #ffbf47; outline-offset:2px; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(18,31,55,.45); backdrop-filter: blur(5px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 18px; }
+        .modal-content { background: white; padding: 26px; border-radius: 20px; width: 100%; max-width: 430px; box-sizing: border-box; box-shadow: 0 24px 70px rgba(14,30,60,.24); }
+        textarea, input[type="file"] { width: 100%; margin-bottom: 15px; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line); box-sizing: border-box; font-size: 16px; font-family: inherit; background: #fbfcfe; }
+        textarea:focus { background:#fff; border-color:#93b4ff; box-shadow:0 0 0 4px rgba(37,99,235,.12); outline:none; }
+        .thumb { max-width: 100%; border-radius: 12px; margin-bottom: 12px; object-fit: cover; }
+        .progress-card { margin: 0 0 16px; padding: 13px 15px; border: 1px solid #dce7fa; border-radius: 14px; background: linear-gradient(135deg, #f8fbff, #f1f6ff); }
+        .progress-meta { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#52627a; font-size:13px; margin-bottom:8px; }
+        .progress-meta strong { color:#1d4ed8; font-size:14px; }
+        .progress-track { height:8px; border-radius:99px; background:#dfe8f7; overflow:hidden; }
+        .progress-bar { height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg, #60a5fa, #2563eb); transition:width .35s ease; }
+        .progress-card.complete { border-color:#b9e5d1; background:linear-gradient(135deg, #f4fcf8, #eaf8f1); }
+        .progress-card.complete .progress-meta strong { color:#16845a; }
+        .container > div[style*="justify-content:space-around"] { background: linear-gradient(135deg, #f7faff, #f1f5fb) !important; border: 1px solid #e1e8f4 !important; border-radius: 16px !important; box-shadow: inset 0 1px 0 #fff; }
+        @media (max-width: 560px) { body { padding: 12px 10px 32px; } .container { padding: 20px 16px; border-radius: 18px; } .task-actions { padding: 12px; gap: 8px; } }
     </style>
 </head>
 <body>
     <div class="container">
         <h2>Lista de Reparaciones</h2>
-        <div id="conn-error" class="conn-error hidden">No se pudo conectar. Verifica tu conexión.</div>
+        <div id="connection-status" class="status-bar" data-state="syncing" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="connection-status-text">Conectando...</span>
+            <button id="retry-sync-btn" class="status-retry hidden" type="button" onclick="retrySync()">Reintentar</button>
+        </div>
+        <div id="conn-error" class="conn-error hidden" role="alert">No se pudo conectar. Verifica tu conexión.</div>
+        <div id="worker-progress" class="progress-card" aria-label="Progreso de hoy">
+            <div class="progress-meta"><span id="w-progress-label">Progreso de hoy</span><strong id="w-progress-percent">0%</strong></div>
+            <div id="w-progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="w-progress-label"><div id="w-progress-bar" class="progress-bar"></div></div>
+        </div>
         
         <!-- דאשבורד נתונים לעובד -->
         <div style="display:flex; justify-content:space-around; text-align:center; background:#e9ecef; padding:12px; border-radius:8px; margin-bottom:15px; border:1px solid #dee2e6;">
@@ -74,19 +110,21 @@
         <!-- משימות שבוצעו היום (לעובד) -->
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px;">
             <h3 style="margin: 0; color: #198754; border: none; padding: 0; font-size: 18px;">Hecho hoy (טופלו היום)</h3>
-            <button style="background: transparent; color: #333; font-size: 22px; width: auto; margin: 0; padding: 5px; border: none; box-shadow: none;" onclick="document.getElementById('worker-done-today').classList.toggle('hidden')">⬇️</button>
+            <button id="toggle-done-btn" type="button" aria-expanded="false" aria-controls="worker-done-today" style="background: transparent; color: #333; font-size: 22px; width: auto; margin: 0; padding: 5px; border: none; box-shadow: none;" onclick="toggleDoneToday()">⬇️<span class="sr-only">הצג או הסתר משימות שטופלו היום</span></button>
         </div>
         <div id="worker-done-today" class="hidden"></div>
     </div>
 
-    <div class="modal hidden" id="cant-fix-modal">
+    <div class="modal hidden" id="cant-fix-modal" role="dialog" aria-modal="true" aria-labelledby="cant-fix-title">
         <div class="modal-content">
-            <h3 style="color: #dc3545; text-align: center; margin-top:0;">❌ No se puede</h3>
+            <h3 id="cant-fix-title" style="color: #dc3545; text-align: center; margin-top:0;">❌ No se puede</h3>
+            <label class="sr-only" for="worker-note">Que pasó?</label>
             <textarea id="worker-note" rows="3" placeholder="Que pasó? (Opcional)"></textarea>
             <div id="photo-preview-wrap"></div>
+            <label class="sr-only" for="worker-img">Añadir foto</label>
             <input type="file" id="worker-img" accept="image/*" capture="environment">
-            <button class="btn btn-red" id="save-modal-btn" onclick="saveCantFix()" style="width:100%;">Guardar</button>
-            <button class="btn btn-gray" onclick="closeModal()" style="width:100%; margin-top:10px;">Cancelar</button>
+            <button class="btn btn-red" id="save-modal-btn" type="button" onclick="saveCantFix()" style="width:100%;">Guardar</button>
+            <button class="btn btn-gray" type="button" onclick="closeModal()" style="width:100%; margin-top:10px;">Cancelar</button>
         </div>
     </div>
 
@@ -95,15 +133,36 @@
         let tasks = [];
         let currentTaskId = null;
         let pendingPhoto = null;
+        let photoProcessing = false;
         let isSyncing = false;
         let prevActiveCount = -1; // משתנה למעקב אחרי כמות המשימות להפעלת קונפטי סיום
         let dataVersion = '';
+        let lastFocusedElement = null;
         const CACHE_KEY = 'maintenance-worker-state-v2';
         const SYNC_INTERVAL_MS = 30000;
         const REQUEST_TIMEOUT_MS = 15000;
 
+        function setConnectionState(state, message) {
+            const status = document.getElementById('connection-status');
+            const text = document.getElementById('connection-status-text');
+            const retry = document.getElementById('retry-sync-btn');
+            const error = document.getElementById('conn-error');
+            if (status) status.dataset.state = state;
+            if (text) text.textContent = message;
+            if (retry) retry.classList.toggle('hidden', state !== 'error' && state !== 'offline');
+            if (error) error.classList.toggle('hidden', state !== 'error');
+        }
+
         function setConnError(on) {
-            document.getElementById('conn-error').classList.toggle('hidden', !on);
+            setConnectionState(on ? 'error' : 'online', on ? 'לא ניתן לסנכרן. הנתונים האחרונים מוצגים.' : 'מסונכרן');
+        }
+
+        function retrySync() {
+            if (!navigator.onLine) {
+                setConnectionState('offline', 'אין חיבור לרשת. ננסה שוב אוטומטית.');
+                return;
+            }
+            syncFromCloud();
         }
 
         function loadCachedState() {
@@ -117,7 +176,9 @@
         }
 
         function saveCachedState() {
-            try { localStorage.setItem(CACHE_KEY, JSON.stringify({ version: dataVersion, tasks })); }
+            // תמונות הן מידע גדול ורגיש יחסית; המטמון המקומי שומר רק מטא-דאטה.
+            const cachedTasks = tasks.map(task => ({ ...task, reasonPhotoBase64: '' }));
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify({ version: dataVersion, tasks: cachedTasks })); }
             catch (_) { /* המטמון הוא שיפור ביצועים בלבד. */ }
         }
 
@@ -146,6 +207,11 @@
 
         async function apiPost(payload) {
             let result;
+            if (!navigator.onLine) {
+                setConnectionState('offline', 'אין חיבור לרשת. השינוי לא נשמר.');
+                return { ok: false, error: 'OFFLINE' };
+            }
+            setConnectionState('syncing', 'שומר שינוי...');
             try {
                 result = await fetchJson(API_URL, {
                     method: 'POST',
@@ -153,18 +219,25 @@
                     body: JSON.stringify(payload)
                 });
             } catch (e) {
-                alert('No se pudo guardar el cambio. Comprueba la conexión e inténtalo de nuevo.');
+                setConnectionState('error', 'לא ניתן לשמור. בדוק חיבור ונסה שוב.');
                 return { ok: false, error: String(e) };
             }
             if (!result || !result.ok) {
-                alert('Error del servidor: ' + (result && result.error ? result.error : 'desconocido'));
+                setConnectionState('error', 'השרת דחה את השינוי. הנתונים שוחזרו.');
+            } else {
+                setConnectionState('online', 'השינוי נשמר');
             }
             return result;
         }
 
         async function syncFromCloud() {
             if (isSyncing) return;
+            if (!navigator.onLine) {
+                setConnectionState('offline', 'אין חיבור לרשת. מוצגים נתונים שמורים.');
+                return;
+            }
             isSyncing = true;
+            setConnectionState('syncing', 'מסנכרן...');
             try {
                 const url = new URL(API_URL);
                 url.searchParams.set('view', 'worker');
@@ -172,18 +245,18 @@
                 const data = await fetchJson(url, { cache: 'no-store' });
                 if (data && data.ok && data.unchanged) {
                     dataVersion = data.version || dataVersion;
-                    setConnError(false);
+                    setConnectionState('online', 'מסונכרן');
                 } else if (data && data.ok && Array.isArray(data.tasks)) {
                     tasks = data.tasks;
                     dataVersion = data.version || '';
                     saveCachedState();
-                    setConnError(false);
+                    setConnectionState('online', 'מסונכרן');
                     renderWorker();
                 } else {
-                    setConnError(true);
+                    setConnectionState('error', 'השרת החזיר תשובה לא תקינה.');
                 }
             } catch (e) {
-                setConnError(true);
+                setConnectionState('error', 'לא ניתן להתחבר. הנתונים האחרונים מוצגים.');
             }
             isSyncing = false;
         }
@@ -218,6 +291,18 @@
             const elDone = document.getElementById('w-stat-done');
             if (elActive) elActive.innerText = activeTasks.length;
             if (elDone) elDone.innerText = countDone;
+            const progressTotal = activeTasks.length + countDone;
+            const progressPercent = progressTotal ? Math.round((countDone / progressTotal) * 100) : 0;
+            const progressCard = document.getElementById('worker-progress');
+            const progressLabel = document.getElementById('w-progress-label');
+            const progressPercentEl = document.getElementById('w-progress-percent');
+            const progressBar = document.getElementById('w-progress-bar');
+            const progressTrack = document.getElementById('w-progress-track');
+            if (progressLabel) progressLabel.textContent = progressTotal ? `Progreso de hoy · ${countDone} de ${progressTotal}` : 'Sin tareas para hoy · אין משימות להיום';
+            if (progressPercentEl) progressPercentEl.textContent = `${progressPercent}%`;
+            if (progressBar) progressBar.style.width = `${progressPercent}%`;
+            if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(progressPercent));
+            if (progressCard) progressCard.classList.toggle('complete', activeTasks.length === 0 && progressTotal > 0);
 
             if (activeTasks.length === 0) {
                 // בדיקה אם זה עתה הגענו ל-0 משימות כדי להפעיל קונפטי גדול
@@ -239,7 +324,7 @@
                         : '';
                     return `
                         <div class="task-card ${isFirst ? 'first-task-card' : ''}">
-                            <div class="task-header" ${isFirst ? '' : `onclick="toggleCard('${task.id}')"`}>
+                            <div class="task-header" ${isFirst ? '' : `role="button" tabindex="0" aria-expanded="false" aria-controls="actions-${task.id}" onclick="toggleCard('${task.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCard('${task.id}')}"`}>
                                 <div>
                                     ${textWithEmoji}<br>
                                     <span style="font-size: 13px; color: #888; font-weight: normal;"> ${daysText}</span>
@@ -278,7 +363,17 @@
             const target = document.getElementById(`actions-${id}`);
             const isHidden = target.classList.contains('hidden');
             document.querySelectorAll('.task-actions').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.task-header[aria-expanded]').forEach(el => el.setAttribute('aria-expanded', 'false'));
             if (isHidden) target.classList.remove('hidden');
+            const header = document.querySelector(`.task-header[aria-controls="actions-${id}"]`);
+            if (header) header.setAttribute('aria-expanded', String(isHidden));
+        }
+
+        function toggleDoneToday() {
+            const list = document.getElementById('worker-done-today');
+            const button = document.getElementById('toggle-done-btn');
+            const hidden = list.classList.toggle('hidden');
+            button.setAttribute('aria-expanded', String(!hidden));
         }
 
         async function markFixed(id) {
@@ -309,38 +404,57 @@
 
         function openCantFix(id) {
             currentTaskId = id;
+            lastFocusedElement = document.activeElement;
             pendingPhoto = null;
             document.getElementById('worker-note').value = '';
             document.getElementById('worker-img').value = '';
             document.getElementById('photo-preview-wrap').innerHTML = '';
             document.getElementById('cant-fix-modal').classList.remove('hidden');
+            requestAnimationFrame(() => document.getElementById('worker-note').focus());
         }
 
         function closeModal() {
             document.getElementById('cant-fix-modal').classList.add('hidden');
+            if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') lastFocusedElement.focus();
+        }
+
+        function resizeImage(file, maxDimension = 1280, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'));
+                reader.onload = function (ev) {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('IMAGE_DECODE_FAILED'));
+                    img.onload = function () {
+                        const scale = Math.min(maxDimension / Math.max(img.width, img.height), 1);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(img.width * scale));
+                        canvas.height = Math.max(1, Math.round(img.height * scale));
+                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
         }
 
         document.getElementById('worker-img').addEventListener('change', function (e) {
             const file = e.target.files && e.target.files[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function (ev) {
-                const img = new Image();
-                img.onload = function () {
-                    const scale = Math.min(400 / img.width, 1);
-                    const canvas = document.createElement('canvas');
-                    canvas.width = img.width * scale;
-                    canvas.height = img.height * scale;
-                    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                    pendingPhoto = canvas.toDataURL('image/jpeg', 0.5);
-                    document.getElementById('photo-preview-wrap').innerHTML = `<img class="thumb" src="${pendingPhoto}">`;
-                };
-                img.src = ev.target.result;
-            };
-            reader.readAsDataURL(file);
+            photoProcessing = true;
+            resizeImage(file).then(dataUrl => {
+                pendingPhoto = dataUrl;
+                document.getElementById('photo-preview-wrap').innerHTML = `<img class="thumb" alt="Vista previa de la foto" src="${pendingPhoto}">`;
+            }).catch(() => setConnectionState('error', 'לא ניתן לקרוא את התמונה. נסה תמונה אחרת.'))
+              .finally(() => { photoProcessing = false; });
         });
 
         async function saveCantFix() {
+            if (photoProcessing) {
+                setConnectionState('syncing', 'מעבד את התמונה... המתן רגע.');
+                return;
+            }
             const reasonTextEs = document.getElementById('worker-note').value.trim();
             const btn = document.getElementById('save-modal-btn');
             btn.disabled = true;
@@ -366,13 +480,15 @@
         }
 
         window.onload = () => { loadCachedState(); syncFromCloud(); };
+        window.addEventListener('offline', () => setConnectionState('offline', 'אין חיבור לרשת. מוצגים נתונים שמורים.'));
+        window.addEventListener('online', () => { setConnectionState('syncing', 'החיבור חזר. מסנכרן...'); syncFromCloud(); });
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && !document.getElementById('cant-fix-modal').classList.contains('hidden')) closeModal(); });
         setInterval(() => { if (document.visibilityState === 'visible') syncFromCloud(); }, SYNC_INTERVAL_MS);
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') syncFromCloud();
         });
         window.addEventListener('focus', syncFromCloud);
-        window.addEventListener('online', syncFromCloud);
-        // if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+        if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     </script>
 </body>
 </html>

@@ -94,7 +94,14 @@
         #manager-screen > #connection-status #connection-status-text { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
         #manager-screen > #connection-status .status-retry { display:none !important; }
         #manager-screen > div:nth-of-type(2) { background: linear-gradient(135deg, #f7faff, #f1f5fb) !important; border: 1px solid #e1e8f4 !important; border-radius: 16px !important; box-shadow: inset 0 1px 0 #fff; }
-        @media (max-width: 560px) { body { padding: 12px 10px 32px; } .container { padding: 20px 16px; border-radius: 18px; } .manager-list li { padding: 13px; } .manager-tools { flex-wrap: wrap; } }
+        @media (max-width: 560px) {
+            body { padding: 12px 10px 32px; }
+            .container { padding: 20px 16px; border-radius: 18px; }
+            .manager-list li { padding: 13px; }
+            /* במובייל הכפתורים חוזרים לזרימת המסמך, כדי שלא יכסו את הכותרת. */
+            .manager-tools { position:static !important; justify-content:flex-start; flex-wrap:wrap; margin:0 0 14px !important; }
+            #manager-screen h2 { margin-top:0 !important; }
+        }
         .stats-list li { margin-bottom: 10px; font-size: 16px; }
         .ops-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:0 0 18px; }
         .ops-card { padding:13px; border:1px solid #e3e9f3; border-radius:14px; background:linear-gradient(135deg,#fbfdff,#f2f6fc); }
@@ -423,7 +430,8 @@
             const btn = document.getElementById('add-btn');
             btn.disabled = true;
             btn.innerText = 'מוסיף...';
-            const payload = { action: 'addBulk', lines };
+            // משימה חדשה פעילה מיד; אישור מנהל נדרש רק לאחר דיווח העובד.
+            const payload = { action: 'addBulk', lines, requiresConfirmation: false, initialStatus: 'active' };
             if (addPendingPhoto) payload.photoBase64 = addPendingPhoto;
 
             // המשימה מוצגת מיד; השרת הוא עדיין מקור האמת ומאשר אותה ברקע.
@@ -433,7 +441,7 @@
             const pendingTasks = lines.map((textHe, index) => ({
                 id: pendingIds[index], textHe, textEs: '', createdAt: now,
                 status: 'active', order: firstOrder + index, completedAt: '',
-                reasonText: '', reasonPhotoBase64: addPendingPhoto, requiresConfirmation: true
+                reasonText: '', reasonPhotoBase64: addPendingPhoto, requiresConfirmation: false
             }));
             tasks = tasks.concat(pendingTasks);
             saveCachedState();

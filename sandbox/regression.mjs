@@ -58,6 +58,9 @@ assert.match(files.worker, /function toggleCorridor\(taskId, corridorIndex\)/, '
 assert.match(files.worker, /aria-pressed="\$\{checked\}"/, 'worker: corridor buttons need pressed state');
 assert.match(files.worker, /maintenance-worker-corridor-progress-v1/, 'worker: corridor progress cache is missing');
 assert.match(files.worker, /class="corridor-chip/, 'worker: corridor chip styling is missing');
+assert.match(files.worker, /const urgentTasks = allActiveTasks\.filter\(task => !isCrossTask\(task\)\)/, 'worker: urgent tasks must be separated from cross tasks');
+assert.match(files.worker, /const visibleTasks = urgentTasks\.length \? urgentTasks : crossTasks/, 'worker: cross tasks must wait until urgent tasks are finished');
+assert.match(files.worker, /cross-task-ready/, 'worker: cross-task handoff state needs a visible cue');
 assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /requestUrl\.origin !== self\.location\.origin/, 'service worker must not cache cross-origin API responses');
 
 console.log('Sandbox regression checks passed: worker + manager syntax, connectivity, offline, image, deletion and accessibility safeguards.');

@@ -89,6 +89,7 @@
          .corridor-chip:hover { background:#e9eef5; }
          .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
          .corridor-chip.is-done:hover { background:#d9f0e5; }
+         .cross-task-ready { margin: 0 0 13px; padding: 11px 13px; border: 1px solid #cfe6da; border-radius: 13px; background: linear-gradient(135deg,#f4fcf8,#edf9f3); color:#0f5132; font-size:13px; font-weight:700; text-align:center; }
          .container > div[style*="justify-content:space-around"] { background: linear-gradient(135deg, #f7faff, #f1f5fb) !important; border: 1px solid #e1e8f4 !important; border-radius: 16px !important; box-shadow: inset 0 1px 0 #fff; }
         @media (max-width: 560px) { body { padding: 12px 10px 32px; } .container { padding: 20px 16px; border-radius: 18px; } .task-actions { padding: 12px; gap: 8px; } }
     </style>
@@ -346,8 +347,13 @@
             const list = document.getElementById('worker-list');
             const listDoneToday = document.getElementById('worker-done-today');
 
-            const activeTasks = tasks.filter(t => t.status === 'active')
-                .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+             const allActiveTasks = tasks.filter(t => t.status === 'active')
+                 .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+             const urgentTasks = allActiveTasks.filter(task => !isCrossTask(task));
+             const crossTasks = allActiveTasks.filter(task => isCrossTask(task));
+             // משימות רוחב נפתחות רק אחרי שכל המשימות הדחופות הושלמו.
+             const showingCrossTasks = urgentTasks.length === 0 && crossTasks.length > 0;
+             const visibleTasks = urgentTasks.length ? urgentTasks : crossTasks;
 
             const today730 = new Date();
             today730.setHours(7, 30, 0, 0);
@@ -361,9 +367,9 @@
             const countDone = doneTodayTasks.length;
             const elActive = document.getElementById('w-stat-active');
             const elDone = document.getElementById('w-stat-done');
-            if (elActive) elActive.innerText = activeTasks.length;
+            if (elActive) elActive.innerText = allActiveTasks.length;
             if (elDone) elDone.innerText = countDone;
-            const progressTotal = activeTasks.length + countDone;
+            const progressTotal = allActiveTasks.length + countDone;
             const progressPercent = progressTotal ? Math.round((countDone / progressTotal) * 100) : 0;
             const progressCard = document.getElementById('worker-progress');
             const progressLabel = document.getElementById('w-progress-label');
@@ -374,9 +380,9 @@
             if (progressPercentEl) progressPercentEl.textContent = `${progressPercent}%`;
             if (progressBar) progressBar.style.width = `${progressPercent}%`;
             if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(progressPercent));
-            if (progressCard) progressCard.classList.toggle('complete', activeTasks.length === 0 && progressTotal > 0);
+            if (progressCard) progressCard.classList.toggle('complete', allActiveTasks.length === 0 && progressTotal > 0);
 
-            if (activeTasks.length === 0) {
+            if (visibleTasks.length === 0) {
                 // בדיקה אם זה עתה הגענו ל-0 משימות כדי להפעיל קונפטי גדול
                 if (prevActiveCount > 0 && typeof confetti !== 'undefined') {
                     confetti({ particleCount: 300, spread: 120, origin: { y: 0.5 }, zIndex: 9999 });
@@ -385,7 +391,8 @@
                     כל הכבוד! נגמרו המשימות הדחופות!
                 </div>`;
             } else {
-                list.innerHTML = activeTasks.map((task, index) => {
+                const crossBanner = showingCrossTasks ? '<div class="cross-task-ready">✅ המשימות הדחופות הסתיימו — משימות הרוחב מוכנות עכשיו</div>' : '';
+                list.innerHTML = crossBanner + visibleTasks.map((task, index) => {
                     const isFirst = index === 0;
                     const daysText = getDaysWaiting(task);
                     const text = task.textEs || task.textHe;
@@ -415,7 +422,7 @@
             }
             
             // עדכון המשתנה אחרי הבדיקה
-            prevActiveCount = activeTasks.length;
+            prevActiveCount = allActiveTasks.length;
 
             listDoneToday.innerHTML = doneTodayTasks.map(task => {
                 const text = task.textEs || task.textHe;

@@ -113,6 +113,17 @@
         .reorder-actions { display:flex; gap:5px; align-items:center; }
         .reorder-btn { width:34px; height:34px; padding:0; margin:0; border-radius:10px; background:#eef3fb; color:#3d5c8e; font-size:16px; }
         .reorder-btn:disabled { opacity:.35; cursor:not-allowed; transform:none; }
+        .cross-task-panel { margin: -2px 0 15px; padding: 12px 14px; border: 1px solid #dfe7f2; border-radius: 14px; background: linear-gradient(135deg,#fbfdff,#f3f7fc); }
+        .cross-task-panel label { display:flex; align-items:center; gap:9px; color:#334155; font-size:14px; font-weight:700; cursor:pointer; }
+        .cross-task-panel input[type="checkbox"] { width:18px; height:18px; accent-color:#16845a; margin:0; }
+        .cross-task-help { color:#718096; font-size:12px; margin:7px 0 0; line-height:1.45; }
+        .cross-task-corridors { margin-top:10px; }
+        .cross-task-corridors input { margin-bottom:0 !important; }
+        .cross-task-summary { margin-top:10px; padding:9px 11px; border-radius:11px; background:#f5f8fc; border:1px dashed #cbd8e8; color:#52627a; font-size:12px; line-height:1.5; }
+        .corridor-progress { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+        .corridor-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; background:#f1f4f8; color:#52627a; border:1px solid #dfe5ed; font-size:12px; }
+        .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
+        .corridor-summary { color:#61718a; font-size:12px; margin-top:7px; }
     </style>
 </head>
 <body>
@@ -141,6 +152,18 @@
         <textarea id="task-input" rows="3" placeholder="הכנס תיאור משימה (כל שורה תהפוך למשימה נפרדת)"></textarea>
         <label class="sr-only" for="location-input">מיקום או חדר</label>
         <input type="text" id="location-input" placeholder="מיקום/חדר (אופציונלי)">
+        <div class="cross-task-panel">
+            <label for="cross-task-input">
+                <input type="checkbox" id="cross-task-input">
+                משימת רוחב לפי מסדרונות
+            </label>
+            <p class="cross-task-help">העובד יראה את כל המסדרונות ויוכל לסמן כל מסדרון בנפרד.</p>
+            <div id="cross-task-fields" class="cross-task-corridors hidden">
+                <label class="sr-only" for="corridors-input">רשימת מסדרונות</label>
+                <input type="text" id="corridors-input" placeholder="מסדרון א, מסדרון ב, מסדרון ג">
+                <div class="cross-task-summary">הפרד בין שמות המסדרונות בפסיקים. לחיצה על מסדרון בממשק העובד תחליף בין אפור לירוק.</div>
+            </div>
+        </div>
         <p style="font-size:12px; color:#888; margin:-8px 0 12px; text-align:center;">הזן טקסט בעברית, המערכת תוסיף אימוג'י חכם ותתרגם לספרדית לעובד</p>
         
         <label class="photo-picker" style="display:flex; align-items:center; justify-content:center; gap:8px; padding:12px; border:1.5px dashed #ccc; border-radius:8px; color:#888; font-weight:normal; margin-bottom:15px; cursor:pointer;">
@@ -377,6 +400,28 @@
 
         let addPendingPhoto = null;
         let photoProcessing = false;
+        function parseCorridors(value) {
+            return String(value || '').split(/[,\n]/).map(item => item.trim()).filter(Boolean);
+        }
+        function isCrossTask(task) {
+            return !!(task && Array.isArray(task.corridors) && task.corridors.length);
+        }
+        function corridorProgressFor(task) {
+            const total = Array.isArray(task && task.corridors) ? task.corridors.length : 0;
+            const raw = Array.isArray(task && task.corridorProgress) ? task.corridorProgress : [];
+            return Array.from({ length: total }, (_, index) => raw[index] === true);
+        }
+        function renderCorridorProgress(task) {
+            if (!isCrossTask(task)) return '';
+            const progress = corridorProgressFor(task);
+            const done = progress.filter(Boolean).length;
+            const chips = task.corridors.map((corridor, index) => `<span class="corridor-chip ${progress[index] ? 'is-done' : ''}">${progress[index] ? '✓' : '○'} ${esc(corridor)}</span>`).join('');
+            return `<div class="corridor-summary">מסדרונות: ${done} מתוך ${task.corridors.length}</div><div class="corridor-progress" aria-label="התקדמות במסדרונות">${chips}</div>`;
+        }
+        document.getElementById('cross-task-input').addEventListener('change', function () {
+            document.getElementById('cross-task-fields').classList.toggle('hidden', !this.checked);
+            if (this.checked) document.getElementById('corridors-input').focus();
+        });
         function resizeImage(file, maxDimension = 1280, quality = 0.72) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -420,7 +465,14 @@
             }
             let input = document.getElementById('task-input').value.trim();
             const location = document.getElementById('location-input').value.trim();
+            const isCross = document.getElementById('cross-task-input').checked;
+            const corridors = parseCorridors(document.getElementById('corridors-input').value);
             if (!input) return;
+            if (isCross && !corridors.length) {
+                document.getElementById('corridors-input').focus();
+                setConnectionState('error', 'הוסף לפחות מסדרון אחד למשימת הרוחב.');
+                return;
+            }
 
             if (location) {
                 input = input.split('\n').map(l => `[${location}] ${l}`).join('\n');
@@ -432,6 +484,11 @@
             btn.innerText = 'מוסיף...';
             // משימה חדשה פעילה מיד; אישור מנהל נדרש רק לאחר דיווח העובד.
             const payload = { action: 'addBulk', lines, requiresConfirmation: false, initialStatus: 'active' };
+            if (isCross) {
+                payload.isCrossTask = true;
+                payload.corridors = corridors;
+                payload.corridorProgress = corridors.map(() => false);
+            }
             if (addPendingPhoto) payload.photoBase64 = addPendingPhoto;
 
             // המשימה מוצגת מיד; השרת הוא עדיין מקור האמת ומאשר אותה ברקע.
@@ -441,7 +498,8 @@
             const pendingTasks = lines.map((textHe, index) => ({
                 id: pendingIds[index], textHe, textEs: '', createdAt: now,
                 status: 'active', order: firstOrder + index, completedAt: '',
-                reasonText: '', reasonPhotoBase64: addPendingPhoto, requiresConfirmation: false
+                reasonText: '', reasonPhotoBase64: addPendingPhoto, requiresConfirmation: false,
+                ...(isCross ? { isCrossTask: true, corridors: [...corridors], corridorProgress: corridors.map(() => false) } : {})
             }));
             tasks = tasks.concat(pendingTasks);
             saveCachedState();
@@ -458,6 +516,9 @@
             }
             document.getElementById('task-input').value = '';
             document.getElementById('location-input').value = '';
+            document.getElementById('cross-task-input').checked = false;
+            document.getElementById('corridors-input').value = '';
+            document.getElementById('cross-task-fields').classList.add('hidden');
             document.getElementById('add-photo-input').value = '';
             document.getElementById('add-photo-preview-wrap').innerHTML = '';
             document.getElementById('add-photo-label').innerText = 'הוסף תמונה';
@@ -592,7 +653,8 @@
                     
                     let html = `<li data-id="${task.id}" style="${cardStyle}">
                         <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:${isRedAlert ? '#dc3545' : '#666'}; font-weight:${isRedAlert ? 'bold' : 'normal'};">המתנה: ${esc(waitText)}</span>`;
-                    if (task.reasonPhotoBase64) html += `<br><img src="${task.reasonPhotoBase64}" alt="תמונה מצורפת לתקלה" loading="lazy" class="task-img" style="max-width:120px;">`;
+                     if (task.reasonPhotoBase64) html += `<br><img src="${task.reasonPhotoBase64}" alt="תמונה מצורפת לתקלה" loading="lazy" class="task-img" style="max-width:120px;">`;
+                     html += renderCorridorProgress(task);
                     html += `</div>
                         <div class="row-actions-col">
                             <button class="btn-red thumb-btn" aria-label="מחק את התקלה" title="מחק" style="background:#dc3545;color:#fff;" onclick="deleteTask('${task.id}')">🗑️</button>
@@ -617,7 +679,8 @@
                 let html = `<li style="background:#fff; border:1px solid #ddd;">
                     <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span><br>
                     <span class="badge ${badgeClass}" style="margin-top:5px;">${badgeText}</span>`;
-                if (task.reasonText) html += `<p style="margin:5px 0; font-size:13px; background:#f0f0f0; padding:6px; border-radius:4px;">הערה: ${esc(task.reasonText)}</p>`;
+                 if (task.reasonText) html += `<p style="margin:5px 0; font-size:13px; background:#f0f0f0; padding:6px; border-radius:4px;">הערה: ${esc(task.reasonText)}</p>`;
+                 html += renderCorridorProgress(task);
                 if (task.reasonPhotoBase64) html += `<img src="${task.reasonPhotoBase64}" alt="תמונה מצורפת לתקלה" loading="lazy" class="task-img">`;
                 html += `</div>`;
                 if (isIssue) {
@@ -645,8 +708,8 @@
                 if (task.status === 'pending_confirm') { badgeText = 'ממתין לאישור'; badgeClass = 'badge-orange'; }
                 if (task.status === 'issue_pending') { badgeText = 'דווחה בעיה'; badgeClass = 'badge-red'; }
                 
-                return `<li style="background:#f8f9fa; border:1px solid #ddd; opacity: 0.9;">
-                    <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span><br>
+                 return `<li style="background:#f8f9fa; border:1px solid #ddd; opacity: 0.9;">
+                     <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span>${renderCorridorProgress(task)}<br>
                     <span class="badge ${badgeClass}" style="margin-top:5px;">${badgeText}</span></div>
                     <button class="btn-gray thumb-btn" title="החזר לרשימה הפעילה" style="background:#6c757d;color:#fff; align-self:center;" onclick="undoHistory('${task.id}')">↩️</button>
                 </li>`;
@@ -655,8 +718,8 @@
             listHistory.innerHTML = history.map(task => {
                 const waitText = getDaysWaitingHe(task);
                 const textWithEmoji = applySmartEmojis(esc(task.textHe));
-                return `<li style="background:#fff; border:1px solid #ddd;">
-                    <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span><br>
+                 return `<li style="background:#fff; border:1px solid #ddd;">
+                     <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span>${renderCorridorProgress(task)}<br>
                     <span class="badge badge-green" style="margin-top:5px;">הושלם</span></div>
                     <button class="btn-gray thumb-btn" title="החזר לרשימה הפעילה" style="background:#6c757d;color:#fff; align-self:center;" onclick="undoHistory('${task.id}')">↩️</button>
                 </li>`;

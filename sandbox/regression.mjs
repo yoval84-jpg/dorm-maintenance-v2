@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const files = {
+  worker: fs.readFileSync(path.join(root, 'index.html'), 'utf8'),
+  manager: fs.readFileSync(path.join(root, 'manager.html'), 'utf8'),
+};
+
+function inlineScripts(html) {
+  return [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
+}
+
+for (const [name, html] of Object.entries(files)) {
+  assert.match(html, /id="connection-status"[^>]*aria-live="polite"/,
+    `${name}: connection status must be announced to assistive technology`);
+  assert.match(html, /function retrySync\(\)/, `${name}: retry action is missing`);
+  assert.match(html, /window\.addEventListener\('offline'/, `${name}: offline recovery listener is missing`);
+  assert.match(html, /window\.addEventListener\('online'/, `${name}: reconnect listener is missing`);
+  assert.match(html, /function resizeImage\(/, `${name}: image resize helper is missing`);
+  assert.match(html, /maxDimension = 1280/, `${name}: image resize limit is missing`);
+  assert.match(html, /photoProcessing/, `${name}: image processing guard is missing`);
+  assert.match(html, /radial-gradient/, `${name}: modern soft background is missing`);
+  assert.match(html, /@media \(max-width: 560px\)/, `${name}: mobile layout safeguard is missing`);
+  assert.match(html, /serviceWorker\.register\('\.\/sw\.js'\)/, `${name}: app-shell offline registration is missing`);
+  for (const script of inlineScripts(html)) new vm.Script(script, { filename: `${name}.html` });
+}
+
+assert.match(files.worker, /role="dialog" aria-modal="true"/, 'worker: issue dialog needs modal semantics');
+assert.match(files.worker, /event\.key === 'Escape'/, 'worker: Escape should close the issue dialog');
+assert.match(files.worker, /aria-expanded="false" aria-controls="actions-\$\{task\.id\}"/, 'worker: task disclosure needs keyboard state');
+assert.match(files.manager, /הפעולה אינה הפיכה/, 'manager: delete action must explain permanence');
+assert.match(files.manager, /function toggleHistory\(\)/, 'manager: history disclosure helper is missing');
+assert.match(files.manager, /function toggleDoneToday\(\)/, 'manager: completed-today disclosure helper is missing');
+assert.match(files.manager, /function moveTask\(id, direction\)/, 'manager: keyboard-friendly reorder helper is missing');
+assert.match(files.manager, /class="ops-grid"/, 'manager: secondary operations dashboard is missing');
+assert.match(files.worker, /id="worker-progress"/, 'worker: subtle progress feedback is missing');
+assert.match(files.worker, /countDone\} de \$\{progressTotal\}/, 'worker: progress must expose its denominator');
+assert.match(files.worker, /role="progressbar"[^>]*aria-valuenow="0"/, 'worker: progress must expose an accessible value');
+assert.match(files.worker, /reasonPhotoBase64: ''/, 'worker: cached state must not retain photo payloads');
+assert.match(files.manager, /reasonPhotoBase64: ''/, 'manager: cached state must not retain photo payloads');
+assert.match(files.manager, /alt="תמונה מצורפת לתקלה"/, 'manager: task images need meaningful alt text');
+assert.match(files.manager, /aria-label="מחק את התקלה"/, 'manager: icon-only delete buttons need labels');
+assert.match(files.manager, /activeIndex === 0 \? 'disabled'/, 'manager: first reorder control must be disabled');
+assert.match(files.manager, /#manager-screen > #connection-status/, 'manager: connection status should be reduced to a compact indicator');
+assert.match(files.manager, /top:15px; right:15px/, 'manager: view controls should be anchored to the right in RTL');
+assert.match(files.manager, /@media \(max-width: 560px\)[\s\S]*manager-tools \{ position:static !important/, 'manager: mobile controls must return to document flow');
+assert.match(files.manager, /requiresConfirmation: false/, 'manager: newly added tasks must not require approval before worker action');
+assert.match(files.manager, /initialStatus: 'active'/, 'manager: addBulk must request an active initial status');
+assert.match(files.manager, /id="cross-task-input"/, 'manager: cross-task toggle is missing');
+assert.match(files.manager, /id="corridors-input"/, 'manager: corridor list input is missing');
+assert.match(files.manager, /payload\.isCrossTask = true/, 'manager: cross-task metadata must be sent with addBulk');
+assert.match(files.manager, /function renderCorridorProgress\(task\)/, 'manager: corridor progress summary is missing');
+assert.match(files.worker, /function toggleCorridor\(taskId, corridorIndex\)/, 'worker: corridor toggle action is missing');
+assert.match(files.worker, /aria-pressed="\$\{checked\}"/, 'worker: corridor buttons need pressed state');
+assert.match(files.worker, /maintenance-worker-corridor-progress-v1/, 'worker: corridor progress cache is missing');
+assert.match(files.worker, /class="corridor-chip/, 'worker: corridor chip styling is missing');
+assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /requestUrl\.origin !== self\.location\.origin/, 'service worker must not cache cross-origin API responses');
+
+console.log('Sandbox regression checks passed: worker + manager syntax, connectivity, offline, image, deletion and accessibility safeguards.');

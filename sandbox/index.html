@@ -79,9 +79,17 @@
         .progress-meta strong { color:#1d4ed8; font-size:14px; }
         .progress-track { height:8px; border-radius:99px; background:#dfe8f7; overflow:hidden; }
         .progress-bar { height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg, #60a5fa, #2563eb); transition:width .35s ease; }
-        .progress-card.complete { border-color:#b9e5d1; background:linear-gradient(135deg, #f4fcf8, #eaf8f1); }
-        .progress-card.complete .progress-meta strong { color:#16845a; }
-        .container > div[style*="justify-content:space-around"] { background: linear-gradient(135deg, #f7faff, #f1f5fb) !important; border: 1px solid #e1e8f4 !important; border-radius: 16px !important; box-shadow: inset 0 1px 0 #fff; }
+         .progress-card.complete { border-color:#b9e5d1; background:linear-gradient(135deg, #f4fcf8, #eaf8f1); }
+         .progress-card.complete .progress-meta strong { color:#16845a; }
+         .corridor-section { margin: 4px 14px 14px; padding: 12px; border: 1px solid #e3eaf2; border-radius: 14px; background: linear-gradient(135deg,#fbfdff,#f4f7fb); }
+         .corridor-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#52627a; font-size:12px; margin-bottom:9px; }
+         .corridor-heading strong { color:#16845a; font-size:13px; }
+         .corridor-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:8px; }
+         .corridor-chip { width:100%; min-height:42px; margin:0; padding:9px 10px; border:1px solid #d9e1eb; border-radius:11px; background:#f1f4f8; color:#52627a; box-shadow:none; font-size:14px; font-weight:700; text-align:center; }
+         .corridor-chip:hover { background:#e9eef5; }
+         .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
+         .corridor-chip.is-done:hover { background:#d9f0e5; }
+         .container > div[style*="justify-content:space-around"] { background: linear-gradient(135deg, #f7faff, #f1f5fb) !important; border: 1px solid #e1e8f4 !important; border-radius: 16px !important; box-shadow: inset 0 1px 0 #fff; }
         @media (max-width: 560px) { body { padding: 12px 10px 32px; } .container { padding: 20px 16px; border-radius: 18px; } .task-actions { padding: 12px; gap: 8px; } }
     </style>
 </head>
@@ -138,9 +146,10 @@
         let prevActiveCount = -1; // משתנה למעקב אחרי כמות המשימות להפעלת קונפטי סיום
         let dataVersion = '';
         let lastFocusedElement = null;
-        const CACHE_KEY = 'maintenance-worker-state-v2';
-        const SYNC_INTERVAL_MS = 30000;
-        const REQUEST_TIMEOUT_MS = 15000;
+         const CACHE_KEY = 'maintenance-worker-state-v2';
+         const CORRIDOR_PROGRESS_KEY = 'maintenance-worker-corridor-progress-v1';
+         const SYNC_INTERVAL_MS = 30000;
+         const REQUEST_TIMEOUT_MS = 15000;
 
         function setConnectionState(state, message) {
             const status = document.getElementById('connection-status');
@@ -175,12 +184,40 @@
             } catch (_) { localStorage.removeItem(CACHE_KEY); }
         }
 
-        function saveCachedState() {
+         function saveCachedState() {
             // תמונות הן מידע גדול ורגיש יחסית; המטמון המקומי שומר רק מטא-דאטה.
             const cachedTasks = tasks.map(task => ({ ...task, reasonPhotoBase64: '' }));
             try { localStorage.setItem(CACHE_KEY, JSON.stringify({ version: dataVersion, tasks: cachedTasks })); }
-            catch (_) { /* המטמון הוא שיפור ביצועים בלבד. */ }
-        }
+             catch (_) { /* המטמון הוא שיפור ביצועים בלבד. */ }
+         }
+
+         function loadCorridorProgressMap() {
+             try {
+                 const saved = JSON.parse(localStorage.getItem(CORRIDOR_PROGRESS_KEY));
+                 return saved && typeof saved === 'object' ? saved : {};
+             } catch (_) { return {}; }
+         }
+
+         function saveCorridorProgressMap(map) {
+             try { localStorage.setItem(CORRIDOR_PROGRESS_KEY, JSON.stringify(map)); }
+             catch (_) { /* התקדמות מקומית היא שיפור בלבד. */ }
+         }
+
+         function normalizeCorridorProgress(task, rawProgress) {
+             const total = Array.isArray(task && task.corridors) ? task.corridors.length : 0;
+             const source = Array.isArray(rawProgress) ? rawProgress : [];
+             return Array.from({ length: total }, (_, index) => source[index] === true);
+         }
+
+         function mergeLocalCorridorProgress(incomingTasks) {
+             const map = loadCorridorProgressMap();
+             return incomingTasks.map(task => {
+                 if (!Array.isArray(task.corridors) || !task.corridors.length) return task;
+                 const local = map[String(task.id)];
+                 const server = Array.isArray(task.corridorProgress) ? task.corridorProgress : [];
+                 return { ...task, corridorProgress: normalizeCorridorProgress(task, local || server) };
+             });
+         }
 
         async function fetchJson(url, options = {}) {
             const controller = new AbortController();
@@ -247,7 +284,7 @@
                     dataVersion = data.version || dataVersion;
                     setConnectionState('online', 'מסונכרן');
                 } else if (data && data.ok && Array.isArray(data.tasks)) {
-                    tasks = data.tasks;
+                    tasks = mergeLocalCorridorProgress(data.tasks);
                     dataVersion = data.version || '';
                     saveCachedState();
                     setConnectionState('online', 'מסונכרן');
@@ -266,11 +303,46 @@
             return days <= 0 ? 'Hoy' : `Hace ${days} d a${days > 1 ? 's' : ''}`;
         }
 
-        function esc(s) {
-            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        }
+         function esc(s) {
+             return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+         }
 
-        function renderWorker() {
+         function isCrossTask(task) {
+             return !!(task && Array.isArray(task.corridors) && task.corridors.length);
+         }
+
+         function corridorProgressFor(task) {
+             const total = Array.isArray(task && task.corridors) ? task.corridors.length : 0;
+             const raw = Array.isArray(task && task.corridorProgress) ? task.corridorProgress : [];
+             return Array.from({ length: total }, (_, index) => raw[index] === true);
+         }
+
+         function renderCorridorSection(task) {
+             if (!isCrossTask(task)) return '';
+             const progress = corridorProgressFor(task);
+             const done = progress.filter(Boolean).length;
+             const buttons = task.corridors.map((corridor, index) => {
+                 const checked = progress[index];
+                 return `<button type="button" class="corridor-chip ${checked ? 'is-done' : ''}" aria-pressed="${checked}" onclick="toggleCorridor('${task.id}', ${index})">${checked ? '✓' : '○'} ${esc(corridor)}</button>`;
+             }).join('');
+             return `<div class="corridor-section" aria-label="מסדרונות למשימה"><div class="corridor-heading"><span>מסדרונות</span><strong>${done} / ${task.corridors.length}</strong></div><div class="corridor-grid">${buttons}</div></div>`;
+         }
+
+         function toggleCorridor(taskId, corridorIndex) {
+             const task = tasks.find(item => String(item.id) === String(taskId));
+             if (!isCrossTask(task)) return;
+             const progress = corridorProgressFor(task);
+             if (corridorIndex < 0 || corridorIndex >= progress.length) return;
+             progress[corridorIndex] = !progress[corridorIndex];
+             task.corridorProgress = progress;
+             const map = loadCorridorProgressMap();
+             map[String(task.id)] = progress;
+             saveCorridorProgressMap(map);
+             saveCachedState();
+             renderWorker();
+         }
+
+         function renderWorker() {
             const list = document.getElementById('worker-list');
             const listDoneToday = document.getElementById('worker-done-today');
 
@@ -331,8 +403,9 @@
                                     ${isFirst ? photoHtml : ''}
                                 </div>
                                 ${isFirst ? '' : '<span>▼</span>'}
-                            </div>
+                             </div>
                             ${!isFirst && task.reasonPhotoBase64 ? `<div style="padding:0 15px;">${photoHtml}</div>` : ''}
+                            ${renderCorridorSection(task)}
                             <div class="task-actions ${isFirst ? '' : 'hidden'}" id="actions-${task.id}">
                                 <button class="btn btn-green" onclick="markFixed('${task.id}')">✅ Reparado</button>
                                 <button class="btn btn-red" onclick="openCantFix('${task.id}')">❌ No se puede</button>

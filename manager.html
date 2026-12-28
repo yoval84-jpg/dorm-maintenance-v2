@@ -123,6 +123,10 @@
         .corridor-progress { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
         .corridor-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; background:#f1f4f8; color:#52627a; border:1px solid #dfe5ed; font-size:12px; }
         .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
+        .cheer-toast { position:fixed; left:50%; bottom:28px; transform:translate(-50%, 20px); opacity:0; z-index:9999; max-width:min(92vw, 420px); padding:14px 20px; border-radius:18px; background:linear-gradient(135deg, #198754, #20a36b); color:#fff; font-size:17px; font-weight:700; line-height:1.4; text-align:center; box-shadow:0 12px 30px rgba(25,135,84,.35); transition:opacity .35s ease, transform .35s ease; pointer-events:none; }
+        .cheer-toast.is-big { background:linear-gradient(135deg, #fd7e14, #f5a623); box-shadow:0 12px 30px rgba(253,126,20,.35); font-size:19px; }
+        .cheer-toast.is-visible { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
+        @media (prefers-reduced-motion: reduce) { .cheer-toast { transition:opacity .2s; transform:translate(-50%, 0); } }
         .task-input-error { margin:-8px 0 14px; padding:9px 12px; border-radius:10px; background:#fff5f5; color:#b02a37; border:1px solid #ffcaca; font-size:14px; }
         .pending-group-toggle { width:auto; margin:0; padding:7px 12px; font-size:13px; border-radius:10px; background:#eef3fb; color:#3d5c8e; border:1px solid #dce6f5; white-space:nowrap; cursor:pointer; }
         .pending-group-toggle[aria-pressed="true"] { background:#fd7e14; color:#fff; border-color:#fd7e14; }
@@ -365,6 +369,102 @@
             if (expandedPendingGroups.has(key)) expandedPendingGroups.delete(key);
             else expandedPendingGroups.add(key);
             renderAll();
+        }
+
+        // פרגונים מתחלפים למי שמאשר תקלות. מופיעים לרגע ונעלמים.
+        const CHEER_STATE_KEY = 'maintenance-manager-cheers-v1';
+        const CHEER_MILESTONES = [5, 10, 15, 20, 30, 40, 50];
+        const CHEER_LINES = {
+            allDone: [
+                '🎉 אין יותר מה לאשר! הכל מאושר, כל הכבוד!',
+                '🏆 רשימת האישורים ריקה. עבודה מעולה!',
+                '✨ סגרת את כל האישורים. איזה כיף לראות את זה!',
+                '🙌 הכל אושר עד הסוף. תודה רבה!',
+                '🌟 אפס תקלות שמחכות לאישור. מושלם!'
+            ],
+            milestone: [
+                '👏 כל הכבוד! כבר {n} אישורים היום!',
+                '💪 {n} תקלות אושרו היום. ממשיכים ככה!',
+                '🚀 וואו, {n} אישורים היום. קצב מעולה!',
+                '⭐ {n} אישורים היום! הפנימייה נהיית מסודרת יותר',
+                '🔥 כבר {n} היום. אין עלייך!'
+            ],
+            corridor: [
+                '✅ מסדרון {c} סגור, כל הכבוד!',
+                '🧹 מסדרון {c} נקי מאישורים. יפה!',
+                '👌 סיימת את מסדרון {c}. הלאה!',
+                '🎯 מסדרון {c} מאושר כולו!'
+            ]
+        };
+        let cheerTimer = null;
+        let lastCheerAt = 0;
+
+        function loadCheerState() {
+            const day = getOperationalDayStart().toISOString();
+            try {
+                const saved = JSON.parse(localStorage.getItem(CHEER_STATE_KEY) || '{}');
+                if (saved.day === day) return saved;
+                return { day, count: 0, last: saved.last || {} };
+            } catch (e) {
+                return { day, count: 0, last: {} };
+            }
+        }
+
+        function saveCheerState(state) {
+            try { localStorage.setItem(CHEER_STATE_KEY, JSON.stringify(state)); } catch (e) {}
+        }
+
+        function pickCheerLine(kind, state) {
+            const lines = CHEER_LINES[kind];
+            let index = Math.floor(Math.random() * lines.length);
+            if (lines.length > 1 && index === state.last[kind]) index = (index + 1) % lines.length;
+            state.last[kind] = index;
+            return lines[index];
+        }
+
+        // מחליט איזה פרגון להציג אחרי אישור. מחזיר null כשאין רגע מיוחד.
+        function chooseCheer(state, { remainingPending, remainingInCorridor, corridor, now }) {
+            if (remainingPending === 0) return { kind: 'allDone', big: true };
+            if (CHEER_MILESTONES.includes(state.count)) return { kind: 'milestone', big: false };
+            if (corridor && remainingInCorridor === 0 && now - lastCheerAt > 45000) return { kind: 'corridor', big: false };
+            return null;
+        }
+
+        function showCheer(text, big) {
+            const toast = document.getElementById('cheer-toast');
+            if (!toast) return;
+            toast.textContent = text;
+            toast.classList.toggle('is-big', !!big);
+            toast.classList.add('is-visible');
+            lastCheerAt = Date.now();
+            if (cheerTimer) clearTimeout(cheerTimer);
+            cheerTimer = setTimeout(hideCheer, big ? 5000 : 3500);
+        }
+
+        function hideCheer() {
+            const toast = document.getElementById('cheer-toast');
+            if (toast) toast.classList.remove('is-visible');
+        }
+
+        function celebrateConfirm(task) {
+            const state = loadCheerState();
+            state.count += 1;
+            const loc = parseTaskLocation(task.textHe);
+            const corridor = loc ? loc.corridor : null;
+            const stillPending = tasks.filter(t => t.status === 'pending_confirm');
+            const remainingInCorridor = corridor ? stillPending.filter(t => pendingGroupKey(t) === String(corridor)).length : -1;
+            const choice = chooseCheer(state, { remainingPending: stillPending.length, remainingInCorridor, corridor, now: Date.now() });
+            if (choice) {
+                const text = pickCheerLine(choice.kind, state).replace('{n}', state.count).replace('{c}', corridor);
+                showCheer(text, choice.big);
+            }
+            saveCheerState(state);
+        }
+
+        function undoCelebrateConfirm() {
+            const state = loadCheerState();
+            state.count = Math.max(0, state.count - 1);
+            saveCheerState(state);
         }
 
         function hasWords(line) {
@@ -908,8 +1008,10 @@
             if (t) t.status = 'archived';
             saveCachedState();
             renderAll();
+            if (t && previousStatus === 'pending_confirm') celebrateConfirm(t);
             const result = await apiPost({ action: 'confirmArchive', id });
             if (!result || !result.ok) {
+                if (t && previousStatus === 'pending_confirm') undoCelebrateConfirm();
                 if (t) t.status = previousStatus;
                 saveCachedState(); renderAll(); await syncFromCloud();
             }
@@ -1024,5 +1126,6 @@
         window.addEventListener('focus', syncFromCloud);
         if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     </script>
+    <div id="cheer-toast" class="cheer-toast" role="status" aria-live="polite" onclick="hideCheer()"></div>
 </body>
 </html>

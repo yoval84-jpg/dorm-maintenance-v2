@@ -106,3 +106,22 @@ assert.match(files.manager, /id="task-input-error"[^>]*role="alert"/, 'manager: 
   assert.equal(ctx.hasWords('311 מושב האסלה נופל'), true, 'manager: line with words must be accepted');
   assert.equal(ctx.hasWords('לסדר אור בחדר כביסה'), true, 'manager: line without number must be accepted');
 }
+
+// פרגונים מתחלפים בזמן אישור
+assert.match(files.manager, /id="cheer-toast"[^>]*role="status"/, 'manager: cheer toast element is missing');
+assert.match(files.manager, /function celebrateConfirm\(task\)/, 'manager: confirm celebration is missing');
+assert.match(files.manager, /previousStatus === 'pending_confirm'\) celebrateConfirm\(t\)/, 'manager: confirmArchive must trigger celebration');
+assert.match(files.manager, /undoCelebrateConfirm\(\)/, 'manager: failed confirm must roll back the counter');
+{
+  const start = files.manager.indexOf('const CHEER_MILESTONES');
+  const end = files.manager.indexOf('function showCheer');
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${files.manager.slice(start, end)}; this.choose = chooseCheer; this.lines = CHEER_LINES;`, ctx);
+  const st = n => ({ count: n, last: {} });
+  assert.equal(ctx.choose(st(3), { remainingPending: 0, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'allDone', 'manager: all-approved cheer comes first');
+  assert.equal(ctx.choose(st(5), { remainingPending: 4, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'milestone', 'manager: milestone cheer at 5');
+  assert.equal(ctx.choose(st(6), { remainingPending: 4, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'corridor', 'manager: corridor-cleared cheer');
+  assert.equal(ctx.choose(st(6), { remainingPending: 4, remainingInCorridor: 2, corridor: 11, now: 1e6 }), null, 'manager: no cheer on ordinary approvals');
+  for (const kind of ['allDone', 'milestone', 'corridor']) assert.ok(ctx.lines[kind].length >= 4, `manager: ${kind} needs varied lines`);
+}

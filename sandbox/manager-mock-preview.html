@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ניהול תקלות</title>
+    <link rel="manifest" href="manifest-manager.json">
+    <meta name="theme-color" content="#0056b3">
+    <link rel="icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="ניהול מעונות">
+    <script>
+// מצב ניסיון: כל קריאה לשרת מוחלפת בנתוני דמה. שום דבר לא נשמר בגיליון.
+(function () {
+  const hoursAgo = h => new Date(Date.now() - h * 3600e3).toISOString();
+  const rows = [
+    ['316 המים החמים במקלחת חלשים', 'pending_confirm', 30],
+    ['לסדר אור בחדר כביסה', 'pending_confirm', 20],
+    ['124 נזילה בכיור', 'pending_confirm', 18],
+    ['המעקה במסדרון 33 שבור', 'pending_confirm', 40],
+    ['118 מזגן מטפטף', 'pending_confirm', 12],
+    ['124 אור במקלחת', 'pending_confirm', 10],
+    ['225 אין מים חמים', 'pending_confirm', 9],
+    ['131 דלת הארון לא נסגרת', 'issue_pending', 8],
+    ['337 ידית בדלת', 'pending_confirm', 7],
+    ['212 זרם חלש במקלחת', 'pending_confirm', 6],
+    ['114 לסדר את הדלת', 'pending_confirm', 5],
+    ['331 האור במקלחת', 'pending_confirm', 4],
+    ['132 מיטה שבורה', 'active', 0],
+    ['221 הזרוע בדלת', 'active', 0]
+  ];
+  const tasks = rows.map(([textHe, status, h], i) => ({
+    id: 'mock-' + i, textHe, textEs: textHe, status, createdAt: hoursAgo(60), order: i,
+    completedAt: status === 'active' ? '' : hoursAgo(h), reasonText: status === 'issue_pending' ? 'חסר חלק' : '',
+    reasonPhotoBase64: '', requiresConfirmation: true
+  }));
+  try { localStorage.removeItem('maintenance-manager-state-v2'); } catch (e) {}
+  window.fetch = async function () {
+    return { ok: true, text: async () => JSON.stringify({ ok: true, tasks: JSON.parse(JSON.stringify(tasks)), version: 'mock' }) };
+  };
+})();
+</script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+    <style>
+        :root { --ink:#172033; --muted:#687386; --line:#e5e9f0; --surface:#ffffff; --soft:#f5f7fb; --blue:#2563eb; --blue-dark:#1d4ed8; --green:#16845a; --orange:#d97706; --red:#c2414c; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0; padding: 28px 18px 48px;
+            color: var(--ink);
+            background: radial-gradient(circle at 20% 0%, #eaf2ff 0, transparent 42%), linear-gradient(145deg, #f7f9fc 0%, #eef2f7 100%);
+            position: relative;
+            min-height: 100vh;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 250px; height: 250px;
+            background-image: url('icon-512.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            opacity: 0.12;
+            z-index: -1;
+            pointer-events: none;
+        }
+        .container { max-width: 720px; margin: 0 auto; background: rgba(255,255,255,.94); padding: 28px; border: 1px solid rgba(255,255,255,.9); border-radius: 22px; box-shadow: 0 18px 50px rgba(26,42,74,.10); position: relative; }
+        .hidden { display: none !important; }
+        h2, h3 { text-align: center; color: var(--ink); margin-top: 0; letter-spacing: -.02em; }
+        h2 { font-size: clamp(25px, 4vw, 32px); margin-bottom: 22px; }
+        h3 { font-size: 18px; padding-bottom: 10px !important; border-bottom-color: var(--line) !important; }
+        textarea, input[type="text"], button { width: 100%; margin-bottom: 15px; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line); box-sizing: border-box; font-size: 16px; font-family: inherit; }
+        textarea, input[type="text"] { color: var(--ink); background: #fbfcfe; transition: border-color .2s, box-shadow .2s, background .2s; }
+        textarea:focus, input[type="text"]:focus { background: #fff; border-color: #93b4ff; box-shadow: 0 0 0 4px rgba(37,99,235,.12); outline: none; }
+        button { cursor: pointer; font-weight: 700; border: none; color: white; transition: transform .18s, box-shadow .18s, filter .18s; }
+        button:hover { transform: translateY(-1px); filter: brightness(1.03); }
+        button:active { transform: translateY(0); }
+        .btn-blue { background: linear-gradient(135deg, var(--blue), var(--blue-dark)); box-shadow: 0 8px 16px rgba(37,99,235,.2); } .btn-blue:hover { background: linear-gradient(135deg, #2f70f5, var(--blue)); }
+        .btn-gray { background: #64748b; } .btn-gray:hover { background: #475569; }
+        .btn-green { background: linear-gradient(135deg, #1a9b6a, var(--green)); } .btn-green:hover { background: linear-gradient(135deg, #22aa79, #11754f); }
+        .btn-red { background: linear-gradient(135deg, #d65360, var(--red)); } .btn-red:hover { background: linear-gradient(135deg, #e15f6c, #ad3542); }
+        .manager-list { list-style: none; padding: 0; }
+        .manager-list li { padding: 16px; margin-bottom: 10px; border-radius: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; transition: all .22s; background: var(--surface); border: 1px solid var(--line) !important; box-shadow: 0 3px 12px rgba(30,45,75,.04); }
+        .manager-list li:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(30,45,75,.08); }
+        .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; color: white; margin-bottom: 5px; }
+        .badge-green { background: #198754; } .badge-red { background: #dc3545; } .badge-orange { background: #fd7e14; }
+        .task-img { max-width: 100%; border-radius: 12px; margin-top: 10px; object-fit: cover; }
+        .drag-handle { font-size: 24px; color: #adb5bd; cursor: grab; user-select: none; }
+        .sortable-ghost { opacity: 0.4; background-color: #f8f9fa; }
+        .toggle-history-btn { background: #eef3fb; color: #3d5c8e; font-size: 20px; width: 38px; height: 38px; margin: 0; padding: 5px; border: 1px solid #dce6f5; box-shadow: none; border-radius: 12px; }
+        .conn-error { font-size: 13px; color: #dc3545; text-align: center; margin-bottom: 15px; background: #fce8ea; border-radius: 8px; padding: 8px; }
+        .status-bar { display:flex; align-items:center; justify-content:center; gap:8px; min-height:34px; padding:7px 10px; margin-bottom:15px; border-radius:8px; font-size:13px; color:#495057; background:#f8f9fa; }
+        .status-bar[data-state="offline"], .status-bar[data-state="error"] { color:#842029; background:#f8d7da; }
+        .status-bar[data-state="syncing"] { color:#664d03; background:#fff3cd; }
+        .status-bar[data-state="online"] { color:#0f5132; background:#d1e7dd; }
+        .status-dot { width:9px; height:9px; border-radius:50%; background:#6c757d; flex:0 0 auto; }
+        .status-bar[data-state="offline"] .status-dot, .status-bar[data-state="error"] .status-dot { background:#dc3545; }
+        .status-bar[data-state="syncing"] .status-dot { background:#fd7e14; }
+        .status-bar[data-state="online"] .status-dot { background:#198754; }
+        .status-retry { width:auto; margin:0; padding:5px 10px; font-size:12px; background:#0056b3; }
+        .status-retry.hidden { display:none; }
+        .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        button:focus-visible, [role="button"]:focus-visible, input:focus-visible, textarea:focus-visible { outline:3px solid #ffbf47; outline-offset:2px; }
+        .row-actions-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .thumb-btn { width: auto; background: transparent; color: #333; padding: 5px 10px; margin: 0; box-shadow: none; }
+        .task-card { background: var(--surface); margin-bottom: 12px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 5px 16px rgba(30,45,75,.05); }
+        .task-header { padding: 15px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; }
+        .task-actions { padding: 15px; background: #f8f9fa; border-top: 1px solid #eee; display: flex; gap: 10px; }
+        .task-actions .btn { padding: 12px; border: none; border-radius: 6px; color: white; font-weight: bold; flex: 1; cursor: pointer; font-size: 16px; }
+        .first-task-card { border: 2px solid #0056b3; box-shadow: 0 4px 12px rgba(0,86,179,0.15); }
+        .first-task-card .task-header { font-size: 20px; font-weight: bold; color: #0056b3; }
+        .empty-state-box { text-align: center; padding: 22px; background: #f8faff; border-radius: 14px; border: 1px dashed #b8c9e5; color: var(--muted); margin-bottom: 15px; }
+        
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(18,31,55,.45); backdrop-filter: blur(5px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 18px; }
+        .modal-content { background: white; padding: 26px; border-radius: 20px; width: 100%; max-width: 430px; box-sizing: border-box; box-shadow: 0 24px 70px rgba(14,30,60,.24); }
+        .manager-tools { position:absolute !important; top:15px; right:15px; left:auto !important; display:flex; justify-content:flex-start; gap:8px !important; margin:0 !important; z-index:3; }
+        .manager-tools button { width:auto !important; padding:8px 12px !important; border-radius:10px !important; margin:0 !important; box-shadow:0 4px 10px rgba(37,99,235,.14); }
+        /* במנהל חיווי החיבור הוא נקודה שקטה בלבד; הטקסט נשאר נגיש לקוראי מסך. */
+        #manager-screen > #connection-status { position:absolute; top:18px; left:18px; width:12px; min-height:12px; height:12px; padding:0; margin:0; border-radius:50%; z-index:2; }
+        #manager-screen > #connection-status .status-dot { width:12px; height:12px; }
+        #manager-screen > #connection-status #connection-status-text { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        #manager-screen > #connection-status .status-retry { display:none !important; }
+        #manager-screen > div:nth-of-type(2) { background: linear-gradient(135deg, #f7faff, #f1f5fb) !important; border: 1px solid #e1e8f4 !important; border-radius: 16px !important; box-shadow: inset 0 1px 0 #fff; }
+        @media (max-width: 560px) {
+            body { padding: 12px 10px 32px; }
+            .container { padding: 20px 16px; border-radius: 18px; }
+            .manager-list li { padding: 13px; }
+            /* במובייל הכפתורים חוזרים לזרימת המסמך, כדי שלא יכסו את הכותרת. */
+            .manager-tools { position:static !important; justify-content:flex-start; flex-wrap:wrap; margin:0 0 14px !important; }
+            #manager-screen h2 { margin-top:0 !important; }
+        }
+        .stats-list li { margin-bottom: 10px; font-size: 16px; }
+        .ops-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:0 0 18px; }
+        .ops-card { padding:13px; border:1px solid #e3e9f3; border-radius:14px; background:linear-gradient(135deg,#fbfdff,#f2f6fc); }
+        .ops-card span { display:block; color:#718096; font-size:12px; margin-bottom:5px; }
+        .ops-card strong { display:block; color:#1d4ed8; font-size:24px; line-height:1; }
+        .ops-card.warn strong { color:#d97706; }
+        .ops-card.success strong { color:#16845a; }
+        .ops-card.danger strong { color:#c2414c; }
+        .reorder-actions { display:flex; gap:5px; align-items:center; }
+        .reorder-btn { width:34px; height:34px; padding:0; margin:0; border-radius:10px; background:#eef3fb; color:#3d5c8e; font-size:16px; }
+        .reorder-btn:disabled { opacity:.35; cursor:not-allowed; transform:none; }
+        .cross-task-panel { margin: -2px 0 15px; padding: 12px 14px; border: 1px solid #dfe7f2; border-radius: 14px; background: linear-gradient(135deg,#fbfdff,#f3f7fc); }
+        .cross-task-panel label { display:flex; align-items:center; gap:9px; color:#334155; font-size:14px; font-weight:700; cursor:pointer; }
+        .cross-task-panel input[type="checkbox"] { width:18px; height:18px; accent-color:#16845a; margin:0; }
+        .cross-task-help { color:#718096; font-size:12px; margin:7px 0 0; line-height:1.45; }
+        .cross-task-corridors { margin-top:10px; }
+        .cross-task-corridors input { margin-bottom:0 !important; }
+        .cross-task-summary { margin-top:10px; padding:9px 11px; border-radius:11px; background:#f5f8fc; border:1px dashed #cbd8e8; color:#52627a; font-size:12px; line-height:1.5; }
+        .corridor-progress { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+        .corridor-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; background:#f1f4f8; color:#52627a; border:1px solid #dfe5ed; font-size:12px; }
+        .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
+        .cheer-toast { position:fixed; left:50%; bottom:28px; transform:translate(-50%, 20px); opacity:0; z-index:9999; max-width:min(92vw, 420px); padding:14px 20px; border-radius:18px; background:linear-gradient(135deg, #198754, #20a36b); color:#fff; font-size:17px; font-weight:700; line-height:1.4; text-align:center; box-shadow:0 12px 30px rgba(25,135,84,.35); transition:opacity .35s ease, transform .35s ease; pointer-events:none; }
+        .cheer-toast.is-big { background:linear-gradient(135deg, #fd7e14, #f5a623); box-shadow:0 12px 30px rgba(253,126,20,.35); font-size:19px; }
+        .cheer-toast.is-visible { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
+        @media (prefers-reduced-motion: reduce) { .cheer-toast { transition:opacity .2s; transform:translate(-50%, 0); } }
+        .task-input-error { margin:-8px 0 14px; padding:9px 12px; border-radius:10px; background:#fff5f5; color:#b02a37; border:1px solid #ffcaca; font-size:14px; }
+        .pending-group-toggle { width:auto; margin:0; padding:7px 12px; font-size:13px; border-radius:10px; background:#eef3fb; color:#3d5c8e; border:1px solid #dce6f5; white-space:nowrap; cursor:pointer; }
+        .pending-group-toggle[aria-pressed="true"] { background:#fd7e14; color:#fff; border-color:#fd7e14; }
+        .manager-list li.pending-group-row { align-items:center; cursor:pointer; padding:12px 16px; background:#fff8f1 !important; border-color:#ffd8b5 !important; }
+        .pending-group-row .group-name { font-weight:700; font-size:16px; }
+        .pending-group-row .group-count { background:#fd7e14; color:#fff; border-radius:999px; padding:4px 11px; font-size:13px; font-weight:700; white-space:nowrap; }
+        .pending-group-row .group-arrow { color:#9a5a1c; font-size:14px; margin-inline-start:6px; }
+        .corridor-summary { color:#61718a; font-size:12px; margin-top:7px; }
+    </style>
+</head>
+<body>
+<div style="position:sticky;top:0;z-index:10000;background:#fff3cd;color:#664d03;text-align:center;padding:8px;font-size:14px;font-weight:700;">מצב ניסיון עם נתוני דמה. לא מחובר לגיליון.</div>
+    <div class="container" id="manager-screen">
+            <div class="manager-tools">
+            <button onclick="toggleWorkerPreview()" style="width: auto; padding: 5px 10px; background: #6c757d; border-radius: 5px; font-size: 12px; margin: 0;">📱 עובד</button>
+            <button onclick="openStatsModal()" style="width: auto; padding: 5px 10px; background: #6f42c1; border-radius: 5px; font-size: 12px; margin: 0;">📊 נתונים</button>
+        </div>
+        
+        <h2 style="margin-top: 10px;">ניהול תקלות</h2>
+        <div id="connection-status" class="status-bar" data-state="syncing" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="connection-status-text">מתחבר...</span>
+            <button id="retry-sync-btn" class="status-retry hidden" type="button" onclick="retrySync()">נסה שוב</button>
+        </div>
+        <div id="conn-error" class="conn-error hidden" role="alert">שגיאת חיבור. הנתונים האחרונים מוצגים.</div>
+
+        <!-- דאשבורד נתונים למנהל (מרווח יותר, 3 עמודות) -->
+        <div style="display:flex; justify-content:space-around; text-align:center; background:#f8f9fa; padding:15px; border-radius:8px; margin-bottom:20px; border:1px solid #dee2e6;">
+            <div><strong id="stat-active" style="font-size:20px; color:#0056b3;">0</strong><br><span style="font-size:12px; color:#666;">מחכות לטיפול</span></div>
+            <div><strong id="stat-pending" style="font-size:20px; color:#fd7e14;">0</strong><br><span style="font-size:12px; color:#666;">ממתינות לאישור</span></div>
+            <div><strong id="stat-done" style="font-size:20px; color:#198754;">0</strong><br><span style="font-size:12px; color:#666;">טופלו היום</span></div>
+        </div>
+
+        <label class="sr-only" for="task-input">תיאור משימה</label>
+        <textarea id="task-input" rows="3" placeholder="הכנס תיאור משימה (כל שורה תהפוך למשימה נפרדת)"></textarea>
+        <div id="task-input-error" class="task-input-error hidden" role="alert"></div>
+        <label class="sr-only" for="location-input">מיקום או חדר</label>
+        <input type="text" id="location-input" placeholder="מיקום/חדר (אופציונלי)">
+        <div class="cross-task-panel">
+            <label for="cross-task-input">
+                <input type="checkbox" id="cross-task-input">
+                משימת רוחב לפי מסדרונות
+            </label>
+            <p class="cross-task-help">העובד יראה את כל המסדרונות ויוכל לסמן כל מסדרון בנפרד.</p>
+            <div id="cross-task-fields" class="cross-task-corridors hidden">
+                <label class="sr-only" for="corridors-input">רשימת מסדרונות</label>
+                <input type="text" id="corridors-input" placeholder="מסדרון א, מסדרון ב, מסדרון ג">
+                <div class="cross-task-summary">הפרד בין שמות המסדרונות בפסיקים. לחיצה על מסדרון בממשק העובד תחליף בין אפור לירוק.</div>
+            </div>
+        </div>
+        <p style="font-size:12px; color:#888; margin:-8px 0 12px; text-align:center;">הזן טקסט בעברית, המערכת תוסיף אימוג'י חכם ותתרגם לספרדית לעובד</p>
+        
+        <label class="photo-picker" style="display:flex; align-items:center; justify-content:center; gap:8px; padding:12px; border:1.5px dashed #ccc; border-radius:8px; color:#888; font-weight:normal; margin-bottom:15px; cursor:pointer;">
+            <span id="add-photo-label">הוסף תמונה (אופציונלי)</span>
+            <input type="file" id="add-photo-input" accept="image/*" capture="environment" style="display:none;">
+        </label>
+        <div id="add-photo-preview-wrap"></div>
+        <button class="btn-blue" id="add-btn" onclick="addTasks()">הוסף משימות</button>
+
+        <h3 style="border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 30px;">משימות פעילות (ניתן לגרור לשינוי סדר)</h3>
+        <div id="manager-empty-box" class="empty-state-box hidden"></div>
+        <ul id="list-active" class="manager-list"></ul>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px; gap: 10px;">
+            <h3 style="margin: 0; color: #fd7e14; border: none; padding: 0;">ממתינות לאישור / בעיות מדווחות</h3>
+            <button id="toggle-pending-group-btn" class="pending-group-toggle" type="button" aria-pressed="false" onclick="togglePendingGrouped()">לפי מסדרון</button>
+        </div>
+        <ul id="list-pending" class="manager-list"></ul>
+
+        <!-- משימות שבוצעו היום -->
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px;">
+            <h3 style="margin: 0; color: #198754; border: none; padding: 0;">טופלו היום</h3>
+            <button id="toggle-done-btn" class="toggle-history-btn" type="button" aria-expanded="false" aria-controls="list-done-today" onclick="toggleDoneToday()">⬇️<span class="sr-only">הצג או הסתר משימות שטופלו היום</span></button>
+        </div>
+        <ul id="list-done-today" class="manager-list hidden"></ul>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px;">
+            <h3 style="margin: 0; color: #6c757d; border: none; padding: 0;">היסטוריה </h3>
+            <div style="display: flex; gap:10px;">
+                <button class="btn-gray" onclick="exportCSV()" style="width:auto; padding:5px 10px; margin:0; font-size:12px; background:#198754;">📥 הפק דוח</button>
+                <button id="toggle-history-btn" class="toggle-history-btn" type="button" aria-expanded="false" aria-controls="list-history" onclick="toggleHistory()">⬇️<span class="sr-only">הצג או הסתר היסטוריה</span></button>
+            </div>
+        </div>
+        <ul id="list-history" class="manager-list hidden"></ul>
+    </div>
+
+    <!-- מודל ניתוח נתונים (סטטיסטיקה ללא שבתות) -->
+    <div class="modal hidden" id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+        <div class="modal-content" style="text-align: right; direction: rtl;">
+            <h3 id="stats-title" tabindex="-1" style="color: #6f42c1; margin-top:0; text-align: center;">📊 ניתוח נתונים</h3>
+            <div class="ops-grid" aria-label="סיכום תפעולי">
+                <div class="ops-card"><span>פעילות</span><strong id="stat-active-modal">0</strong></div>
+                <div class="ops-card warn"><span>ממתינות</span><strong id="stat-pending-modal">0</strong></div>
+                <div class="ops-card success"><span>טופלו היום</span><strong id="stat-done-modal">0</strong></div>
+                <div class="ops-card danger"><span>בעיות פתוחות</span><strong id="stat-issues-modal">0</strong></div>
+            </div>
+            <ul class="stats-list" style="list-style: none; padding: 0; line-height: 1.8;">
+                <li>⏱️ <strong>זמן ממוצע למשימה:</strong> <span id="stat-avg-days" style="font-weight:bold; color:#0056b3;">0</span> <span style="font-size:14px;">ימים</span></li>
+                <li>📈 <strong>קצב ממוצע:</strong> <span id="stat-rate" style="font-weight:bold; color:#198754;">0</span> <span style="font-size:14px;">משימות ליום</span></li>
+                <li>✅ <strong>סך הכל השלמנו:</strong> <span id="stat-total-done" style="font-weight:bold;">0</span> <span style="font-size:14px;">משימות</span></li>
+            </ul>
+            <p style="font-size:11px; color:#888; text-align: center;">* הנתונים מחושבים לפי ימי עבודה (ללא שבתות).</p>
+            <button class="btn btn-gray" type="button" onclick="closeStatsModal()" style="width:100%; margin-top:10px;">סגור</button>
+        </div>
+    </div>
+
+    <!-- תצוגה מקדימה של העובד -->
+    <div class="container hidden" id="worker-preview" dir="ltr">
+        <h2 style="color: #0056b3;">Vista previa del empleado</h2>
+        <p style="text-align: center; color: #888; font-size: 13px; margin-top:-10px;">(כך נראית האפליקציה בטלפון של העובד)</p>
+        <div id="preview-list"></div>
+        <button class="btn-gray" onclick="toggleWorkerPreview()" style="margin-top: 10px;">חזור לניהול</button>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbwrvp2zOFWcv1DFOnRen--bG3qEesLdvAnubkVdXbO3ZayrzDfI_EBH_qc-chR6ZVpUIg/exec";
+        let tasks = [];
+        let activeSortable = null;
+        let isSyncing = false;
+        let inWorkerPreview = false;
+        let dataVersion = '';
+        let lastFocusedElement = null;
+        let connectionErrorSince = 0;
+        let connectionErrorTimer = null;
+        const CONNECTION_ERROR_DELAY_MS = 30000;
+        const CACHE_KEY = 'maintenance-manager-state-v2';
+        const SYNC_INTERVAL_MS = 30000;
+        const REQUEST_TIMEOUT_MS = 15000;
+
+        function setConnectionState(state, message) {
+            const status = document.getElementById('connection-status');
+            const text = document.getElementById('connection-status-text');
+            const retry = document.getElementById('retry-sync-btn');
+            const error = document.getElementById('conn-error');
+            if (status) status.dataset.state = state;
+            if (text) text.textContent = message;
+            if (retry) retry.classList.toggle('hidden', state !== 'error' && state !== 'offline');
+            const isConnectionProblem = state === 'error' || state === 'offline';
+            if (isConnectionProblem) {
+                if (!connectionErrorSince) connectionErrorSince = Date.now();
+                const showError = () => {
+                    if (error && connectionErrorSince && Date.now() - connectionErrorSince >= CONNECTION_ERROR_DELAY_MS) {
+                        error.classList.remove('hidden');
+                    }
+                    connectionErrorTimer = null;
+                };
+                if (Date.now() - connectionErrorSince >= CONNECTION_ERROR_DELAY_MS) showError();
+                else if (!connectionErrorTimer) connectionErrorTimer = setTimeout(showError, CONNECTION_ERROR_DELAY_MS - (Date.now() - connectionErrorSince));
+            } else if (state === 'online') {
+                connectionErrorSince = 0;
+                if (connectionErrorTimer) clearTimeout(connectionErrorTimer);
+                connectionErrorTimer = null;
+                if (error) error.classList.add('hidden');
+            }
+        }
+        function setConnError(on) {
+            setConnectionState(on ? 'error' : 'online', on ? 'לא ניתן לסנכרן. הנתונים האחרונים מוצגים.' : 'מסונכרן');
+        }
+        function retrySync() {
+            if (!navigator.onLine) {
+                setConnectionState('offline', 'אין חיבור לרשת. ננסה שוב אוטומטית.');
+                return;
+            }
+            syncFromCloud();
+        }
+        function loadCachedState() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
+                if (!saved || !Array.isArray(saved.tasks)) return;
+                tasks = saved.tasks;
+                dataVersion = typeof saved.version === 'string' ? saved.version : '';
+                renderAll();
+            } catch (_) { localStorage.removeItem(CACHE_KEY); }
+        }
+        function saveCachedState() {
+            // תמונות הן מידע גדול ורגיש יחסית; המטמון המקומי שומר רק מטא-דאטה.
+            const cachedTasks = tasks.map(task => ({ ...task, reasonPhotoBase64: '' }));
+            try { localStorage.setItem(CACHE_KEY, JSON.stringify({ version: dataVersion, tasks: cachedTasks })); }
+            catch (_) { /* המטמון הוא שיפור ביצועים בלבד. */ }
+        }
+        async function fetchJson(url, options = {}) {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+            try {
+                const response = await fetch(url, { ...options, signal: controller.signal });
+                const text = await response.text();
+                if (!response.ok || !text.trim().startsWith('{')) throw new Error('INVALID_SERVER_RESPONSE');
+                return JSON.parse(text);
+            } finally {
+                clearTimeout(timeout);
+            }
+        }
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        // מיון רשימת "ממתין לווידוא" לפי מסדרון ואז לפי חדר, כדי לעבור לאשר ברצף.
+        // המיקום נלקח מתוך תיאור התקלה: מספר חדר בן 3 ספרות (למשל 132 = מסדרון 13, חדר 132)
+        // או "מסדרון 33". תקלה בלי מיקום עולה לראש הרשימה. בתוך אותו מקום: החדשה קודם.
+        function parseTaskLocation(text) {
+            const value = String(text == null ? '' : text);
+            const roomMatch = /(?<!\d)([1-3][1-3]\d)(?!\d)/.exec(value);
+            const corridorMatch = /מסדרון\s*([1-3][1-3])(?!\d)/.exec(value);
+            const room = roomMatch ? { index: roomMatch.index, corridor: Number(roomMatch[1].slice(0, 2)), room: Number(roomMatch[1]) } : null;
+            const corridor = corridorMatch ? { index: corridorMatch.index, corridor: Number(corridorMatch[1]), room: 0 } : null;
+            if (room && corridor) return room.index <= corridor.index ? room : corridor;
+            return room || corridor;
+        }
+
+        function sortPendingByLocation(list) {
+            return list
+                .map(task => ({ task, loc: parseTaskLocation(task.textHe) }))
+                .sort((a, b) => {
+                    if (!a.loc !== !b.loc) return a.loc ? 1 : -1;
+                    if (a.loc && b.loc) {
+                        if (a.loc.corridor !== b.loc.corridor) return a.loc.corridor - b.loc.corridor;
+                        if (a.loc.room !== b.loc.room) return a.loc.room - b.loc.room;
+                    }
+                    return new Date(b.task.completedAt) - new Date(a.task.completedAt);
+                })
+                .map(entry => entry.task);
+        }
+
+        const PENDING_GROUPED_KEY = 'maintenance-manager-pending-grouped-v1';
+        let pendingGrouped = (() => { try { return localStorage.getItem(PENDING_GROUPED_KEY) === '1'; } catch (e) { return false; } })();
+        const expandedPendingGroups = new Set();
+
+        function pendingGroupKey(task) {
+            const loc = parseTaskLocation(task.textHe);
+            return loc ? String(loc.corridor) : 'none';
+        }
+
+        function togglePendingGrouped() {
+            pendingGrouped = !pendingGrouped;
+            expandedPendingGroups.clear();
+            try { localStorage.setItem(PENDING_GROUPED_KEY, pendingGrouped ? '1' : '0'); } catch (e) {}
+            renderAll();
+        }
+
+        function togglePendingGroup(key) {
+            if (expandedPendingGroups.has(key)) expandedPendingGroups.delete(key);
+            else expandedPendingGroups.add(key);
+            renderAll();
+        }
+
+        // פרגונים מתחלפים למי שמאשר תקלות. מופיעים לרגע ונעלמים.
+        const CHEER_STATE_KEY = 'maintenance-manager-cheers-v1';
+        const CHEER_MILESTONES = [5, 10, 15, 20, 30, 40, 50];
+        const CHEER_LINES = {
+            allDone: [
+                '🎉 אין יותר מה לאשר! הכל מאושר, כל הכבוד!',
+                '🏆 רשימת האישורים ריקה. עבודה מעולה!',
+                '✨ סגרת את כל האישורים. איזה כיף לראות את זה!',
+                '🙌 הכל אושר עד הסוף. תודה רבה!',
+                '🌟 אפס תקלות שמחכות לאישור. מושלם!'
+            ],
+            milestone: [
+                '👏 כל הכבוד! כבר {n} אישורים היום!',
+                '💪 {n} תקלות אושרו היום. ממשיכים ככה!',
+                '🚀 וואו, {n} אישורים היום. קצב מעולה!',
+                '⭐ {n} אישורים היום! הפנימייה נהיית מסודרת יותר',
+                '🔥 כבר {n} היום. אין עלייך!'
+            ],
+            corridor: [
+                '✅ מסדרון {c} סגור, כל הכבוד!',
+                '🧹 מסדרון {c} נקי מאישורים. יפה!',
+                '👌 סיימת את מסדרון {c}. הלאה!',
+                '🎯 מסדרון {c} מאושר כולו!'
+            ]
+        };
+        let cheerTimer = null;
+        let lastCheerAt = 0;
+
+        function loadCheerState() {
+            const day = getOperationalDayStart().toISOString();
+            try {
+                const saved = JSON.parse(localStorage.getItem(CHEER_STATE_KEY) || '{}');
+                if (saved.day === day) return saved;
+                return { day, count: 0, last: saved.last || {} };
+            } catch (e) {
+                return { day, count: 0, last: {} };
+            }
+        }
+
+        function saveCheerState(state) {
+            try { localStorage.setItem(CHEER_STATE_KEY, JSON.stringify(state)); } catch (e) {}
+        }
+
+        function pickCheerLine(kind, state) {
+            const lines = CHEER_LINES[kind];
+            let index = Math.floor(Math.random() * lines.length);
+            if (lines.length > 1 && index === state.last[kind]) index = (index + 1) % lines.length;
+            state.last[kind] = index;
+            return lines[index];
+        }
+
+        // מחליט איזה פרגון להציג אחרי אישור. מחזיר null כשאין רגע מיוחד.
+        function chooseCheer(state, { remainingPending, remainingInCorridor, corridor, now }) {
+            if (remainingPending === 0) return { kind: 'allDone', big: true };
+            if (CHEER_MILESTONES.includes(state.count)) return { kind: 'milestone', big: false };
+            if (corridor && remainingInCorridor === 0 && now - lastCheerAt > 45000) return { kind: 'corridor', big: false };
+            return null;
+        }
+
+        function showCheer(text, big) {
+            const toast = document.getElementById('cheer-toast');
+            if (!toast) return;
+            toast.textContent = text;
+            toast.classList.toggle('is-big', !!big);
+            toast.classList.add('is-visible');
+            lastCheerAt = Date.now();
+            if (cheerTimer) clearTimeout(cheerTimer);
+            cheerTimer = setTimeout(hideCheer, big ? 5000 : 3500);
+        }
+
+        function hideCheer() {
+            const toast = document.getElementById('cheer-toast');
+            if (toast) toast.classList.remove('is-visible');
+        }
+
+        function celebrateConfirm(task) {
+            const state = loadCheerState();
+            state.count += 1;
+            const loc = parseTaskLocation(task.textHe);
+            const corridor = loc ? loc.corridor : null;
+            const stillPending = tasks.filter(t => t.status === 'pending_confirm');
+            const remainingInCorridor = corridor ? stillPending.filter(t => pendingGroupKey(t) === String(corridor)).length : -1;
+            const choice = chooseCheer(state, { remainingPending: stillPending.length, remainingInCorridor, corridor, now: Date.now() });
+            if (choice) {
+                const text = pickCheerLine(choice.kind, state).replace('{n}', state.count).replace('{c}', corridor);
+                showCheer(text, choice.big);
+            }
+            saveCheerState(state);
+        }
+
+        function undoCelebrateConfirm() {
+            const state = loadCheerState();
+            state.count = Math.max(0, state.count - 1);
+            saveCheerState(state);
+        }
+
+        function hasWords(line) {
+            return /\p{L}/u.test(String(line || ''));
+        }
+
+        function applySmartEmojis(text) {
+            let res = text;
+            if (/(מים|נזילה|פיצוץ|ברז|אסלה|שירותים|מקלחת|כיור|ביוב|צינור)/i.test(res)) res = '💧 ' + res;
+            if (/(חשמל|שקע|תקע|מנורה|אור|כבל|קצר|מתג|נורה|פחת)/i.test(res)) res = '⚡ ' + res;
+            if (/(דחוף|בהול|סכנה|מיידי)/i.test(res)) res = '🔥 ' + res;
+            if (/(מזגן|מיזוג|שלט מזגן|קור|חימום)/i.test(res)) res = '❄️ ' + res;
+            if (/(דלת|חלון|מנעול|ציר|ידית|מפתח)/i.test(res)) res = '🚪 ' + res;
+            return res;
+        }
+
+        function exportCSV() {
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; 
+            csvContent += "ID,תיאור משימה,סטטוס,תאריך יצירה,תאריך סיום,הערות לעיכוב\n";
+            tasks.forEach(t => {
+                const id = t.id || '';
+                const text = `"${esc(t.textHe).replace(/"/g, '""')}"`;
+                const status = t.status === 'active' ? 'פעיל' : t.status === 'archived' ? 'הושלם' : t.status === 'issue_pending' ? 'דווחה בעיה' : 'ממתין לאישור';
+                const created = t.createdAt ? new Date(t.createdAt).toLocaleString('he-IL') : '';
+                const completed = t.completedAt ? new Date(t.completedAt).toLocaleString('he-IL') : '';
+                const reason = t.reasonText ? `"${esc(t.reasonText).replace(/"/g, '""')}"` : '';
+                csvContent += `${id},${text},${status},${created},${completed},${reason}\n`;
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "דוח_תקלות_מעונות.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        async function apiPost(payload) {
+            let result;
+            if (!navigator.onLine) {
+                setConnectionState('offline', 'אין חיבור לרשת. השינוי לא נשמר.');
+                return { ok: false, error: 'OFFLINE' };
+            }
+            setConnectionState('syncing', 'שומר שינוי...');
+            try {
+                result = await fetchJson(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+            } catch (e) {
+                setConnectionState('error', 'לא ניתן לשמור. בדוק חיבור ונסה שוב.');
+                return { ok: false, error: String(e) };
+            }
+            if (!result || !result.ok) {
+                setConnectionState('error', 'השרת דחה את השינוי. הנתונים שוחזרו.');
+            } else {
+                setConnectionState('online', 'השינוי נשמר');
+            }
+            return result;
+        }
+
+        async function syncFromCloud() {
+            if (isSyncing) return;
+            if (!navigator.onLine) {
+                setConnectionState('offline', 'אין חיבור לרשת. מוצגים נתונים שמורים.');
+                return;
+            }
+            isSyncing = true;
+            setConnectionState('syncing', 'מסנכרן...');
+            try {
+                const url = new URL(API_URL);
+                url.searchParams.set('view', 'manager');
+                if (dataVersion) url.searchParams.set('version', dataVersion);
+                const data = await fetchJson(url, { cache: 'no-store' });
+                if (data && data.ok && data.unchanged) {
+                    dataVersion = data.version || dataVersion;
+                    setConnectionState('online', 'מסונכרן');
+                } else if (data && data.ok && Array.isArray(data.tasks)) {
+                    tasks = data.tasks;
+                    dataVersion = data.version || '';
+                    saveCachedState();
+                    setConnectionState('online', 'מסונכרן');
+                    renderAll();
+                } else {
+                    setConnectionState('error', 'השרת החזיר תשובה לא תקינה.');
+                }
+            } catch (e) {
+                setConnectionState('error', 'לא ניתן להתחבר. הנתונים האחרונים מוצגים.');
+            }
+            isSyncing = false;
+        }
+
+        function renderAll() {
+            renderManager();
+            if (inWorkerPreview) renderPreview();
+        }
+
+        function getDaysWaitingHe(task) {
+            const days = Math.floor((Date.now() - new Date(task.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+            if (days <= 0) return 'היום';
+            if (days === 1) return 'אתמול';
+            if (days === 2) return 'שלשום';
+            return `לפני ${days} ימים`;
+        }
+        function getDaysWaitingEs(task) {
+            const days = Math.floor((Date.now() - new Date(task.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+            return days <= 0 ? 'Hoy' : `Hace ${days} d a${days > 1 ? 's' : ''}`;
+        }
+        function getOperationalDayStart() {
+            const start = new Date();
+            start.setHours(7, 30, 0, 0);
+            if (new Date() < start) start.setDate(start.getDate() - 1);
+            return start;
+        }
+
+        let addPendingPhoto = null;
+        let photoProcessing = false;
+        function parseCorridors(value) {
+            return String(value || '').split(/[,\n]/).map(item => item.trim()).filter(Boolean);
+        }
+        function isCrossTask(task) {
+            return !!(task && Array.isArray(task.corridors) && task.corridors.length);
+        }
+        function corridorProgressFor(task) {
+            const total = Array.isArray(task && task.corridors) ? task.corridors.length : 0;
+            const raw = Array.isArray(task && task.corridorProgress) ? task.corridorProgress : [];
+            return Array.from({ length: total }, (_, index) => raw[index] === true);
+        }
+        function renderCorridorProgress(task) {
+            if (!isCrossTask(task)) return '';
+            const progress = corridorProgressFor(task);
+            const done = progress.filter(Boolean).length;
+            const chips = task.corridors.map((corridor, index) => `<span class="corridor-chip ${progress[index] ? 'is-done' : ''}">${progress[index] ? '✓' : '○'} ${esc(corridor)}</span>`).join('');
+            return `<div class="corridor-summary">מסדרונות: ${done} מתוך ${task.corridors.length}</div><div class="corridor-progress" aria-label="התקדמות במסדרונות">${chips}</div>`;
+        }
+        document.getElementById('cross-task-input').addEventListener('change', function () {
+            document.getElementById('cross-task-fields').classList.toggle('hidden', !this.checked);
+            if (this.checked) document.getElementById('corridors-input').focus();
+        });
+        function resizeImage(file, maxDimension = 1280, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'));
+                reader.onload = function (ev) {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('IMAGE_DECODE_FAILED'));
+                    img.onload = function () {
+                        const scale = Math.min(maxDimension / Math.max(img.width, img.height), 1);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(img.width * scale));
+                        canvas.height = Math.max(1, Math.round(img.height * scale));
+                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        document.getElementById('add-photo-input').addEventListener('change', function (e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            photoProcessing = true;
+            document.getElementById('add-photo-label').innerText = 'מעבד תמונה...';
+            resizeImage(file).then(dataUrl => {
+                addPendingPhoto = dataUrl;
+                document.getElementById('add-photo-preview-wrap').innerHTML = `<img alt="תצוגה מקדימה של תמונה" src="${addPendingPhoto}" style="max-width:100%; border-radius:8px; margin-bottom:12px;">`;
+                document.getElementById('add-photo-label').innerText = 'החלף תמונה';
+            }).catch(() => {
+                addPendingPhoto = null;
+                document.getElementById('add-photo-label').innerText = 'הוסף תמונה (אופציונלי)';
+                setConnectionState('error', 'לא ניתן לקרוא את התמונה. נסה תמונה אחרת.');
+            }).finally(() => { photoProcessing = false; });
+        });
+
+        async function addTasks() {
+            if (photoProcessing) {
+                setConnectionState('syncing', 'מעבד את התמונה... המתן רגע.');
+                return;
+            }
+            let input = document.getElementById('task-input').value.trim();
+            const location = document.getElementById('location-input').value.trim();
+            const isCross = document.getElementById('cross-task-input').checked;
+            const corridors = parseCorridors(document.getElementById('corridors-input').value);
+            if (!input) return;
+            if (isCross && !corridors.length) {
+                document.getElementById('corridors-input').focus();
+                setConnectionState('error', 'הוסף לפחות מסדרון אחד למשימת הרוחב.');
+                return;
+            }
+
+            const numberOnlyLine = input.split('\n').map(l => l.trim()).find(l => l !== '' && !hasWords(l));
+            if (numberOnlyLine) {
+                const inputError = document.getElementById('task-input-error');
+                inputError.textContent = `השורה "${numberOnlyLine}" היא בלי מילים. כתוב באותה שורה גם מה התקלה.`;
+                inputError.classList.remove('hidden');
+                document.getElementById('task-input').focus();
+                return;
+            }
+            document.getElementById('task-input-error').classList.add('hidden');
+
+            if (location) {
+                input = input.split('\n').map(l => `[${location}] ${l}`).join('\n');
+            }
+
+            const lines = input.split('\n').map(l => l.trim()).filter(l => l !== '');
+            const btn = document.getElementById('add-btn');
+            btn.disabled = true;
+            btn.innerText = 'מוסיף...';
+            // משימה חדשה פעילה מיד; אישור מנהל נדרש רק לאחר דיווח העובד.
+            const payload = { action: 'addBulk', lines, requiresConfirmation: false, initialStatus: 'active' };
+            if (isCross) {
+                payload.isCrossTask = true;
+                payload.corridors = corridors;
+                payload.corridorProgress = corridors.map(() => false);
+            }
+            if (addPendingPhoto) payload.photoBase64 = addPendingPhoto;
+
+            // המשימה מוצגת מיד; השרת הוא עדיין מקור האמת ומאשר אותה ברקע.
+            const pendingIds = lines.map((_, index) => `pending-${Date.now()}-${index}`);
+            const firstOrder = maxActiveOrder_() + 1;
+            const now = new Date().toISOString();
+            const pendingTasks = lines.map((textHe, index) => ({
+                id: pendingIds[index], textHe, textEs: '', createdAt: now,
+                status: 'active', order: firstOrder + index, completedAt: '',
+                reasonText: '', reasonPhotoBase64: addPendingPhoto, requiresConfirmation: false,
+                ...(isCross ? { isCrossTask: true, corridors: [...corridors], corridorProgress: corridors.map(() => false) } : {})
+            }));
+            tasks = tasks.concat(pendingTasks);
+            saveCachedState();
+            renderAll();
+
+            const result = await apiPost(payload);
+            if (!result || !result.ok) {
+                tasks = tasks.filter(task => !pendingIds.includes(task.id));
+                saveCachedState();
+                renderAll();
+                btn.disabled = false;
+                btn.innerText = 'הוסף משימות';
+                return;
+            }
+            document.getElementById('task-input').value = '';
+            document.getElementById('location-input').value = '';
+            document.getElementById('cross-task-input').checked = false;
+            document.getElementById('corridors-input').value = '';
+            document.getElementById('cross-task-fields').classList.add('hidden');
+            document.getElementById('add-photo-input').value = '';
+            document.getElementById('add-photo-preview-wrap').innerHTML = '';
+            document.getElementById('add-photo-label').innerText = 'הוסף תמונה';
+            addPendingPhoto = null;
+            btn.disabled = false;
+            btn.innerText = 'הוסף משימות';
+            await syncFromCloud();
+        }
+
+        // --- חישוב סטטיסטיקה ללא שבתות ---
+        function openStatsModal() {
+            lastFocusedElement = document.activeElement;
+            const completed = tasks.filter(t => (t.status === 'archived' || t.status === 'pending_confirm' || t.status === 'issue_pending') && t.completedAt && t.createdAt);
+            let totalWorkDays = 0;
+            let validTasks = 0;
+
+            completed.forEach(t => {
+                let start = new Date(t.createdAt);
+                let end = new Date(t.completedAt);
+                if (end < start) return;
+                
+                let diffMs = end - start;
+                let totalDays = diffMs / (1000 * 60 * 60 * 24);
+                
+                // חישוב שבתות בין התאריכים
+                let sats = 0;
+                let cur = new Date(start);
+                cur.setHours(0,0,0,0);
+                let endDay = new Date(end);
+                endDay.setHours(0,0,0,0);
+                while(cur <= endDay) {
+                    if(cur.getDay() === 6) sats++;
+                    cur.setDate(cur.getDate() + 1);
+                }
+                
+                let workDays = Math.max(0, totalDays - sats);
+                totalWorkDays += workDays;
+                validTasks++;
+            });
+
+            let avgDays = validTasks > 0 ? (totalWorkDays / validTasks).toFixed(1) : 0;
+            let rateText = "0";
+
+            if (validTasks > 0) {
+                let oldest = new Date(Math.min(...completed.map(t => new Date(t.createdAt).getTime())));
+                let now = new Date();
+                let totalSpan = (now - oldest) / (1000 * 60 * 60 * 24);
+                let satsSpan = 0;
+                let c = new Date(oldest);
+                c.setHours(0,0,0,0);
+                while(c <= now) {
+                    if(c.getDay() === 6) satsSpan++;
+                    c.setDate(c.getDate() + 1);
+                }
+                let workSpan = Math.max(1, totalSpan - satsSpan);
+                rateText = (validTasks / workSpan).toFixed(1);
+            }
+            
+            document.getElementById('stat-avg-days').innerText = avgDays;
+            document.getElementById('stat-rate').innerText = rateText;
+            document.getElementById('stat-total-done').innerText = validTasks;
+            document.getElementById('stat-active-modal').innerText = tasks.filter(t => t.status === 'active').length;
+            document.getElementById('stat-pending-modal').innerText = tasks.filter(t => t.status === 'pending_confirm').length;
+            document.getElementById('stat-done-modal').innerText = tasks.filter(t => (t.status === 'archived' || t.status === 'pending_confirm' || t.status === 'issue_pending') && t.completedAt && new Date(t.completedAt) >= getOperationalDayStart()).length;
+            document.getElementById('stat-issues-modal').innerText = tasks.filter(t => t.status === 'issue_pending').length;
+            document.getElementById('stats-modal').classList.remove('hidden');
+            requestAnimationFrame(() => document.getElementById('stats-title').focus?.());
+        }
+
+        function closeStatsModal() {
+            document.getElementById('stats-modal').classList.add('hidden');
+            if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') lastFocusedElement.focus();
+        }
+
+        function toggleDoneToday() {
+            const list = document.getElementById('list-done-today');
+            const button = document.getElementById('toggle-done-btn');
+            const hidden = list.classList.toggle('hidden');
+            button.setAttribute('aria-expanded', String(!hidden));
+        }
+
+        function toggleHistory() {
+            const list = document.getElementById('list-history');
+            const button = document.getElementById('toggle-history-btn');
+            const hidden = list.classList.toggle('hidden');
+            button.setAttribute('aria-expanded', String(!hidden));
+        }
+
+        function renderManager() {
+            const listActive = document.getElementById('list-active');
+            const listPending = document.getElementById('list-pending');
+            const listDoneToday = document.getElementById('list-done-today');
+            const listHistory = document.getElementById('list-history');
+            const emptyBox = document.getElementById('manager-empty-box');
+
+            const active = tasks.filter(t => t.status === 'active').sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
+            const pending = sortPendingByLocation(tasks.filter(t => t.status === 'pending_confirm' || t.status === 'issue_pending'));
+            const history = tasks.filter(t => t.status === 'archived')
+                .sort((a,b)=> new Date(b.completedAt) - new Date(a.completedAt));
+
+            const today730 = getOperationalDayStart();
+
+            // המשימות שטופלו היום בלבד
+            const doneTodayTasks = tasks.filter(t => 
+                (t.status === 'archived' || t.status === 'pending_confirm' || t.status === 'issue_pending') && 
+                t.completedAt && new Date(t.completedAt) >= today730
+            ).sort((a,b)=> new Date(b.completedAt) - new Date(a.completedAt));
+            
+            const countDone = doneTodayTasks.length;
+
+            const statActive = document.getElementById('stat-active');
+            const statPending = document.getElementById('stat-pending');
+            const statDone = document.getElementById('stat-done');
+            
+            if(statActive) statActive.innerText = active.length;
+            if(statPending) statPending.innerText = pending.length;
+            if(statDone) statDone.innerText = countDone;
+
+            if (active.length === 0) {
+                emptyBox.innerHTML = `<strong>כל הכבוד! נגמרו המשימות הדחופות!</strong><br><span style="font-size:13px; color:#666;">יש משימות רוחב?</span>`;
+                emptyBox.classList.remove('hidden');
+                listActive.innerHTML = '';
+            } else {
+                emptyBox.classList.add('hidden');
+                listActive.innerHTML = active.map((task, activeIndex) => {
+                    const waitDays = Math.floor((Date.now() - new Date(task.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+                    const isRedAlert = waitDays > 3; 
+                    const cardStyle = isRedAlert ? 'background:#fff5f5; border:1px solid #ffcaca;' : 'background:#fff; border:1px solid #ddd;';
+                    const waitText = getDaysWaitingHe(task);
+                    const textWithEmoji = applySmartEmojis(esc(task.textHe)); 
+                    
+                    let html = `<li data-id="${task.id}" style="${cardStyle}">
+                        <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:${isRedAlert ? '#dc3545' : '#666'}; font-weight:${isRedAlert ? 'bold' : 'normal'};">המתנה: ${esc(waitText)}</span>`;
+                     if (task.reasonPhotoBase64) html += `<br><img src="${task.reasonPhotoBase64}" alt="תמונה מצורפת לתקלה" loading="lazy" class="task-img" style="max-width:120px;">`;
+                     html += renderCorridorProgress(task);
+                    html += `</div>
+                        <div class="row-actions-col">
+                            <button class="btn-red thumb-btn" aria-label="מחק את התקלה" title="מחק" style="background:#dc3545;color:#fff;" onclick="deleteTask('${task.id}')">🗑️</button>
+                            <div class="reorder-actions" aria-label="שינוי סדר">
+                                <button class="reorder-btn" type="button" title="העלה" aria-label="העלה את התקלה" ${activeIndex === 0 ? 'disabled' : ''} onclick="moveTask('${task.id}', -1)">↑</button>
+                                <button class="reorder-btn" type="button" title="הורד" aria-label="הורד את התקלה" ${activeIndex === active.length - 1 ? 'disabled' : ''} onclick="moveTask('${task.id}', 1)">↓</button>
+                                <div class="drag-handle" aria-hidden="true">≡</div>
+                            </div>
+                        </div>
+                    </li>`;
+                    return html;
+                }).join('');
+            }
+
+            // עדכון רשימת ממתינות לאישור עם כפתור "החזר לטיפול"
+            const renderPendingItem = task => {
+                const waitText = getDaysWaitingHe(task);
+                const textWithEmoji = applySmartEmojis(esc(task.textHe));
+                const isIssue = task.status === 'issue_pending';
+                const badgeClass = isIssue ? 'badge-red' : 'badge-green';
+                const badgeText = isIssue ? 'דווחה בעיה' : 'ממתין לאישור';
+                let html = `<li style="background:#fff; border:1px solid #ddd;">
+                    <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span><br>
+                    <span class="badge ${badgeClass}" style="margin-top:5px;">${badgeText}</span>`;
+                 if (task.reasonText) html += `<p style="margin:5px 0; font-size:13px; background:#f0f0f0; padding:6px; border-radius:4px;">הערה: ${esc(task.reasonText)}</p>`;
+                 html += renderCorridorProgress(task);
+                if (task.reasonPhotoBase64) html += `<img src="${task.reasonPhotoBase64}" alt="תמונה מצורפת לתקלה" loading="lazy" class="task-img">`;
+                html += `</div>`;
+                if (isIssue) {
+                    html += `<div class="row-actions-col">
+                        <button class="btn-red thumb-btn" aria-label="מחק את התקלה" title="מחק" style="background:#dc3545;color:#fff;" onclick="deleteTask('${task.id}')">🗑️</button>
+                        <button class="btn-gray thumb-btn" title="החזר לטיפול" style="background:#6c757d;color:#fff;" onclick="resubmitTask('${task.id}')">🔄</button>
+                    </div>`;
+                } else {
+                    // כפתור אישור ירוק ולמטה כפתור החזר לטיפול כתום
+                    html += `<div style="display:flex; flex-direction:column; gap:5px; min-width:110px;">
+                        <button class="btn-green" style="width:100%; padding:8px; margin:0; font-size:14px;" onclick="confirmArchive('${task.id}')">✅ אישור</button>
+                        <button class="btn-gray" style="width:100%; padding:8px; margin:0; font-size:14px; background:#fd7e14;" onclick="resubmitTask('${task.id}')">↩️ החזר לטיפול</button>
+                    </div>`;
+                }
+                html += `</li>`;
+                return html;
+            };
+            const groupBtn = document.getElementById('toggle-pending-group-btn');
+            if (groupBtn) groupBtn.setAttribute('aria-pressed', String(pendingGrouped));
+            if (pendingGrouped) {
+                const groups = [];
+                pending.forEach(task => {
+                    const key = pendingGroupKey(task);
+                    let group = groups.find(g => g.key === key);
+                    if (!group) { group = { key, items: [] }; groups.push(group); }
+                    group.items.push(task);
+                });
+                listPending.innerHTML = groups.map(group => {
+                    const open = expandedPendingGroups.has(group.key);
+                    const name = group.key === 'none' ? 'בלי מיקום' : `מסדרון ${group.key}`;
+                    const count = group.items.length === 1 ? 'תקלה אחת' : `${group.items.length} תקלות`;
+                    const row = `<li class="pending-group-row" role="button" tabindex="0" aria-expanded="${open}" onclick="togglePendingGroup('${group.key}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePendingGroup('${group.key}');}">
+                        <span class="group-name">${name}<span class="group-arrow" aria-hidden="true">${open ? '▾' : '◂'}</span></span>
+                        <span class="group-count">${count}</span>
+                    </li>`;
+                    return row + (open ? group.items.map(renderPendingItem).join('') : '');
+                }).join('');
+            } else {
+                listPending.innerHTML = pending.map(renderPendingItem).join('');
+            }
+
+            // רשימת טופלו היום
+            listDoneToday.innerHTML = doneTodayTasks.map(task => {
+                const waitText = getDaysWaitingHe(task);
+                const textWithEmoji = applySmartEmojis(esc(task.textHe));
+                let badgeText = 'הושלם';
+                let badgeClass = 'badge-green';
+                if (task.status === 'pending_confirm') { badgeText = 'ממתין לאישור'; badgeClass = 'badge-orange'; }
+                if (task.status === 'issue_pending') { badgeText = 'דווחה בעיה'; badgeClass = 'badge-red'; }
+                
+                 return `<li style="background:#f8f9fa; border:1px solid #ddd; opacity: 0.9;">
+                     <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span>${renderCorridorProgress(task)}<br>
+                    <span class="badge ${badgeClass}" style="margin-top:5px;">${badgeText}</span></div>
+                    <button class="btn-gray thumb-btn" title="החזר לרשימה הפעילה" style="background:#6c757d;color:#fff; align-self:center;" onclick="undoHistory('${task.id}')">↩️</button>
+                </li>`;
+            }).join('');
+
+            listHistory.innerHTML = history.map(task => {
+                const waitText = getDaysWaitingHe(task);
+                const textWithEmoji = applySmartEmojis(esc(task.textHe));
+                 return `<li style="background:#fff; border:1px solid #ddd;">
+                     <div><strong>${textWithEmoji}</strong><br><span style="font-size:12px; color:#666;">המתנה: ${esc(waitText)}</span>${renderCorridorProgress(task)}<br>
+                    <span class="badge badge-green" style="margin-top:5px;">הושלם</span></div>
+                    <button class="btn-gray thumb-btn" title="החזר לרשימה הפעילה" style="background:#6c757d;color:#fff; align-self:center;" onclick="undoHistory('${task.id}')">↩️</button>
+                </li>`;
+            }).join('');
+
+            if (activeSortable) activeSortable.destroy();
+            if (active.length > 0) {
+                activeSortable = Sortable.create(listActive, {
+                    animation: 150,
+                    handle: '.drag-handle',
+                    ghostClass: 'sortable-ghost',
+                    onEnd: async function () {
+                        const ids = Array.from(listActive.children).map(li => li.dataset.id);
+                        const previousOrders = new Map(tasks.map(t => [t.id, t.order]));
+                        ids.forEach((id, i) => {
+                            const t = tasks.find(x => x.id === id);
+                            if (t) t.order = i;
+                        });
+                        saveCachedState();
+                        const result = await apiPost({ action: 'reorder', ids });
+                        if (!result || !result.ok) {
+                            tasks.forEach(t => { if (previousOrders.has(t.id)) t.order = previousOrders.get(t.id); });
+                            saveCachedState();
+                            renderAll();
+                            await syncFromCloud();
+                        }
+                    }
+                });
+            }
+        }
+
+        function maxActiveOrder_() {
+            const orders = tasks.filter(t => t.status === 'active').map(t => Number(t.order) || 0);
+            return orders.length ? Math.max(...orders) : 0;
+        }
+
+        async function moveTask(id, direction) {
+            const active = tasks.filter(t => t.status === 'active').sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+            const index = active.findIndex(t => t.id === id);
+            const targetIndex = index + direction;
+            if (index < 0 || targetIndex < 0 || targetIndex >= active.length) return;
+            const previousOrders = new Map(active.map((task, i) => [task.id, task.order]));
+            [active[index], active[targetIndex]] = [active[targetIndex], active[index]];
+            active.forEach((task, i) => { task.order = i; });
+            saveCachedState();
+            renderAll();
+            const result = await apiPost({ action: 'reorder', ids: active.map(task => task.id) });
+            if (!result || !result.ok) {
+                active.forEach(task => { if (previousOrders.has(task.id)) task.order = previousOrders.get(task.id); });
+                saveCachedState();
+                renderAll();
+                await syncFromCloud();
+            }
+        }
+
+        async function deleteTask(id) {
+            const task = tasks.find(item => item.id === id);
+            const label = task && task.textHe ? `\n\n${task.textHe}` : '';
+            if (!confirm(`למחוק את התקלה?${label}\n\nהפעולה אינה הפיכה.`)) return;
+            const backup = tasks;
+            tasks = tasks.filter(t => t.id !== id);
+            saveCachedState();
+            renderAll();
+            const result = await apiPost({ action: 'deleteTask', id });
+            if (!result || !result.ok) { tasks = backup; saveCachedState(); renderAll(); await syncFromCloud(); }
+        }
+
+        async function confirmArchive(id) {
+            const t = tasks.find(x => x.id === id);
+            const previousStatus = t && t.status;
+            if (t) t.status = 'archived';
+            saveCachedState();
+            renderAll();
+            if (t && previousStatus === 'pending_confirm') celebrateConfirm(t);
+            const result = await apiPost({ action: 'confirmArchive', id });
+            if (!result || !result.ok) {
+                if (t && previousStatus === 'pending_confirm') undoCelebrateConfirm();
+                if (t) t.status = previousStatus;
+                saveCachedState(); renderAll(); await syncFromCloud();
+            }
+        }
+
+        async function resubmitTask(id) {
+            const t = tasks.find(x => x.id === id);
+            const previousTask = t && { status: t.status, reasonText: t.reasonText, reasonPhotoBase64: t.reasonPhotoBase64, order: t.order };
+            if (t) {
+                t.status = 'active';
+                t.reasonText = '';
+                t.reasonPhotoBase64 = '';
+                t.order = maxActiveOrder_() + 1;
+            }
+            saveCachedState();
+            renderAll();
+            const result = await apiPost({ action: 'resubmitTask', id });
+            if (!result || !result.ok) {
+                if (t && previousTask) Object.assign(t, previousTask);
+                saveCachedState(); renderAll(); await syncFromCloud();
+            }
+        }
+
+        async function undoHistory(id) {
+            const t = tasks.find(x => x.id === id);
+            const previousTask = t && { status: t.status, completedAt: t.completedAt, order: t.order };
+            if (t) {
+                t.status = 'active';
+                t.order = maxActiveOrder_() + 1;
+            }
+            saveCachedState();
+            renderAll();
+            const result = await apiPost({ action: 'undoHistory', id });
+            if (!result || !result.ok) {
+                if (t && previousTask) Object.assign(t, previousTask);
+                saveCachedState(); renderAll(); await syncFromCloud();
+            }
+        }
+
+        function toggleWorkerPreview() {
+            lastFocusedElement = document.activeElement;
+            inWorkerPreview = !inWorkerPreview;
+            document.getElementById('manager-screen').classList.toggle('hidden', inWorkerPreview);
+            document.getElementById('worker-preview').classList.toggle('hidden', !inWorkerPreview);
+            document.body.dir = inWorkerPreview ? 'ltr' : 'rtl';
+            if (inWorkerPreview) renderPreview();
+        }
+
+        function renderPreview() {
+            const list = document.getElementById('preview-list');
+            const active = tasks.filter(t => t.status === 'active').sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
+            if (active.length === 0) {
+                list.innerHTML = `<div style="text-align:center; padding:20px; background:#fff; border-radius:8px; border:1px solid #ddd; color:#198754; font-weight:bold;">
+                    כל הכבוד! נגמרו המשימות הדחופות!
+                </div>`;
+                return;
+            }
+            list.innerHTML = active.map((task, index) => {
+                const isFirst = index === 0;
+                const daysText = getDaysWaitingEs(task);
+                const text = task.textEs || task.textHe;
+                const textWithEmoji = applySmartEmojis(esc(text));
+                
+                return `
+                    <div class="task-card ${isFirst ? 'first-task-card' : ''}">
+                        <div class="task-header" ${isFirst ? '' : `onclick="this.nextElementSibling.classList.toggle('hidden')"`} style="cursor: ${isFirst ? 'default' : 'pointer'};">
+                            <div>
+                                ${textWithEmoji}<br>
+                                <span style="font-size: 13px; color: #888; font-weight: normal;"> ${daysText}</span>
+                            </div>
+                            ${isFirst ? '' : '<span>▼</span>'}
+                        </div>
+                        <div class="task-actions ${isFirst ? '' : 'hidden'}">
+                            <button class="btn" style="background:#198754;" onclick="previewMarkFixed('${task.id}')">✅ Reparado</button>
+                            <button class="btn" style="background:#dc3545;" onclick="previewOpenCantFix('${task.id}')">❌ No se puede</button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        async function previewMarkFixed(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveCachedState();
+            renderAll();
+            const result = await apiPost({ action: 'markFixed', id });
+            if (!result || !result.ok) await syncFromCloud();
+        }
+
+        function previewOpenCantFix(id) {
+            const note = prompt('Que pasó? (Opcional)');
+            if (note === null) return;
+            tasks = tasks.filter(t => t.id !== id);
+            saveCachedState();
+            renderAll();
+            apiPost({ action: 'reportIssue', id, reasonTextEs: note.trim() }).then(result => {
+                if (!result || !result.ok) syncFromCloud();
+            });
+        }
+
+        window.onload = () => { loadCachedState(); syncFromCloud(); };
+        window.addEventListener('offline', () => setConnectionState('offline', 'אין חיבור לרשת. מוצגים נתונים שמורים.'));
+        window.addEventListener('online', () => { setConnectionState('syncing', 'החיבור חזר. מסנכרן...'); syncFromCloud(); });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                if (!document.getElementById('stats-modal').classList.contains('hidden')) closeStatsModal();
+            }
+        });
+        setInterval(() => { if (document.visibilityState === 'visible') syncFromCloud(); }, SYNC_INTERVAL_MS);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') syncFromCloud();
+        });
+        window.addEventListener('focus', syncFromCloud);
+        if ('serviceWorker' in navigator) window.addEventListener('load', () => Promise.resolve().catch(() => {}));
+    </script>
+    <div id="cheer-toast" class="cheer-toast" role="status" aria-live="polite" onclick="hideCheer()"></div>
+</body>
+</html>

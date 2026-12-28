@@ -46,8 +46,29 @@ const mockScript = `<script>
     reasonPhotoBase64: '', requiresConfirmation: true
   }));
   try { localStorage.removeItem('maintenance-manager-state-v2'); localStorage.removeItem('maintenance-manager-cheers-v1'); } catch (e) {}
-  window.fetch = async function () {
-    return { ok: true, text: async () => JSON.stringify({ ok: true, tasks: JSON.parse(JSON.stringify(tasks)), version: 'mock' }) };
+  // שרת דמה ששומר את השינויים, כדי שסנכרון תקופתי לא יחזיר את הנתונים להתחלה.
+  let version = 1;
+  const nowIso = () => new Date().toISOString();
+  const find = id => tasks.find(t => t.id === id);
+  const apply = p => {
+    const t = p.id ? find(p.id) : null;
+    switch (p.action) {
+      case 'confirmArchive': if (t) t.status = 'archived'; break;
+      case 'undoHistory': if (t) { t.status = 'active'; t.order = tasks.length; } break;
+      case 'resubmitTask': if (t) { t.status = 'active'; t.reasonText = ''; } break;
+      case 'deleteTask': { const i = tasks.findIndex(x => x.id === p.id); if (i >= 0) tasks.splice(i, 1); break; }
+      case 'markFixed': if (t) { t.status = 'pending_confirm'; t.completedAt = nowIso(); } break;
+      case 'reportIssue': if (t) { t.status = 'issue_pending'; t.completedAt = nowIso(); t.reasonText = p.reasonTextEs || ''; } break;
+      case 'reorder': (p.ids || []).forEach((id, i) => { const x = find(id); if (x) x.order = i; }); break;
+      case 'addBulk': (p.lines || []).forEach(line => tasks.push({ id: 'mock-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), textHe: line, textEs: line, status: 'active', createdAt: nowIso(), order: tasks.length, completedAt: '', reasonText: '', reasonPhotoBase64: '', requiresConfirmation: true })); break;
+    }
+    version += 1;
+  };
+  window.fetch = async function (url, options) {
+    if (options && options.method === 'POST') {
+      try { apply(JSON.parse(options.body)); } catch (e) {}
+    }
+    return { ok: true, text: async () => JSON.stringify({ ok: true, tasks: JSON.parse(JSON.stringify(tasks)), version: 'mock-' + version }) };
   };
 })();
 </script>`;

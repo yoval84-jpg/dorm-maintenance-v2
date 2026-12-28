@@ -116,11 +116,12 @@ assert.match(files.manager, /undoCelebrateConfirm\(id\)/, 'manager: failed confi
   vm.createContext(ctx);
   vm.runInContext(`${files.manager.slice(start, end)}; this.choose = chooseCheer; this.lines = CHEER_LINES; this.ms = CHEER_MILESTONES;`, ctx);
   assert.equal(ctx.ms.join(','), '5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100', 'manager: cheer every 5 up to 100');
-  const st = n => ({ count: n, last: {} });
+  const st = n => ({ count: n, justReached: n, last: {} });
   assert.equal(ctx.choose(st(3), { remainingPending: 0, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'allDone', 'manager: all-approved cheer comes first');
   assert.equal(ctx.choose(st(5), { remainingPending: 4, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'milestone', 'manager: milestone cheer at 5');
   assert.equal(ctx.choose(st(6), { remainingPending: 4, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'corridor', 'manager: corridor-cleared cheer');
   assert.equal(ctx.choose(st(6), { remainingPending: 4, remainingInCorridor: 2, corridor: 11, now: 1e6 }), null, 'manager: no cheer on ordinary approvals');
+  assert.equal(ctx.choose({ count: 20, justReached: 0, last: {} }, { remainingPending: 4, remainingInCorridor: 2, corridor: 11, now: 1e6 }), null, 'manager: no milestone cheer when the count did not grow');
   for (const kind of ['allDone', 'milestone', 'corridor']) assert.ok(ctx.lines[kind].length >= 4, `manager: ${kind} needs varied lines`);
 }
 

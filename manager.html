@@ -458,7 +458,7 @@
         // מחליט איזה פרגון להציג אחרי אישור. מחזיר null כשאין רגע מיוחד.
         function chooseCheer(state, { remainingPending, remainingInCorridor, corridor, now }) {
             if (remainingPending === 0) return { kind: 'allDone', big: true };
-            if (CHEER_MILESTONES.includes(state.count)) return { kind: 'milestone', big: false };
+            if (state.justReached && CHEER_MILESTONES.includes(state.justReached)) return { kind: 'milestone', big: false };
             if (corridor && remainingInCorridor === 0 && now - lastCheerAt > 45000) return { kind: 'corridor', big: false };
             return null;
         }
@@ -503,8 +503,10 @@
 
         function celebrateConfirm(task) {
             const state = loadCheerState();
+            const before = state.ids.length;
             if (!state.ids.includes(task.id)) state.ids.push(task.id);
             state.count = state.ids.length;
+            state.justReached = state.count > before ? state.count : 0;
             const loc = parseTaskLocation(task.textHe);
             const corridor = loc ? loc.corridor : null;
             const stillPending = tasks.filter(t => t.status === 'pending_confirm');

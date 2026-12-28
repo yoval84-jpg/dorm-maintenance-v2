@@ -117,7 +117,8 @@ assert.match(files.manager, /undoCelebrateConfirm\(id\)/, 'manager: failed confi
   const end = files.manager.indexOf('function showCheer');
   const ctx = {};
   vm.createContext(ctx);
-  vm.runInContext(`${files.manager.slice(start, end)}; this.choose = chooseCheer; this.lines = CHEER_LINES;`, ctx);
+  vm.runInContext(`${files.manager.slice(start, end)}; this.choose = chooseCheer; this.lines = CHEER_LINES; this.ms = CHEER_MILESTONES;`, ctx);
+  assert.equal(ctx.ms.join(','), '5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100', 'manager: cheer every 5 up to 100');
   const st = n => ({ count: n, last: {} });
   assert.equal(ctx.choose(st(3), { remainingPending: 0, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'allDone', 'manager: all-approved cheer comes first');
   assert.equal(ctx.choose(st(5), { remainingPending: 4, remainingInCorridor: 0, corridor: 11, now: 1e6 }).kind, 'milestone', 'manager: milestone cheer at 5');
@@ -135,6 +136,9 @@ assert.match(files.manager, /function renderApprovedStat\(\)/, 'manager: approve
   const ctx = {};
   vm.createContext(ctx);
   vm.runInContext(`${files.manager.slice(start, end)}; this.lvl = c => APPROVED_LEVELS.find(l => c >= l.min).level;`, ctx);
-  assert.deepEqual([0, 1, 4, 5, 9, 10, 19, 20, 50].map(ctx.lvl).join(','), '0,1,1,2,2,3,3,4,4', 'manager: approved counter levels');
+  assert.deepEqual([0, 1, 4, 5, 9, 10, 19, 20, 49, 50, 100].map(ctx.lvl).join(','), '0,1,1,2,2,3,3,4,4,5,5', 'manager: approved counter levels');
 }
 assert.match(files.manager, /if \(wasCountedToday\) undoCelebrateConfirm\(id\)/, 'manager: undoing an approval must lower the approved-today count');
+assert.match(files.manager, /canvas-confetti@1\.9\.3/, 'manager: confetti library (same as worker page) is missing');
+assert.match(files.manager, /disableForReducedMotion: true/, 'manager: confetti must respect reduced motion');
+assert.match(files.manager, /function floatPlusOne\(\)/, 'manager: +1 float animation is missing');

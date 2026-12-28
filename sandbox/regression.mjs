@@ -90,3 +90,19 @@ console.log('Sandbox regression checks passed: worker + manager syntax, connecti
   assert.equal(ctx.parse('חדר 145'), null, 'manager: room digits outside 1-3 are not rooms');
   assert.equal(ctx.parse('מסדרון 22 נורה').corridor, 22, 'manager: corridor-only location must be parsed');
 }
+
+// תצוגה מקובצת וחסימת שורה בלי מילים
+assert.match(files.manager, /id="toggle-pending-group-btn"/, 'manager: pending grouped-view toggle is missing');
+assert.match(files.manager, /function togglePendingGroup\(key\)/, 'manager: pending group expand helper is missing');
+assert.match(files.manager, /class="pending-group-row" role="button" tabindex="0" aria-expanded/, 'manager: group rows must be keyboard accessible');
+assert.match(files.manager, /id="task-input-error"[^>]*role="alert"/, 'manager: add-task validation message is missing');
+{
+  const start = files.manager.indexOf('function hasWords');
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${files.manager.slice(start, files.manager.indexOf('function applySmartEmojis'))}; this.hasWords = hasWords;`, ctx);
+  assert.equal(ctx.hasWords('311'), false, 'manager: number-only line must be rejected');
+  assert.equal(ctx.hasWords('311 - 312.'), false, 'manager: numbers and punctuation only must be rejected');
+  assert.equal(ctx.hasWords('311 מושב האסלה נופל'), true, 'manager: line with words must be accepted');
+  assert.equal(ctx.hasWords('לסדר אור בחדר כביסה'), true, 'manager: line without number must be accepted');
+}

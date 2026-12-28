@@ -123,6 +123,13 @@
         .corridor-progress { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
         .corridor-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; background:#f1f4f8; color:#52627a; border:1px solid #dfe5ed; font-size:12px; }
         .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
+        .task-input-error { margin:-8px 0 14px; padding:9px 12px; border-radius:10px; background:#fff5f5; color:#b02a37; border:1px solid #ffcaca; font-size:14px; }
+        .pending-group-toggle { width:auto; margin:0; padding:7px 12px; font-size:13px; border-radius:10px; background:#eef3fb; color:#3d5c8e; border:1px solid #dce6f5; white-space:nowrap; cursor:pointer; }
+        .pending-group-toggle[aria-pressed="true"] { background:#fd7e14; color:#fff; border-color:#fd7e14; }
+        .manager-list li.pending-group-row { align-items:center; cursor:pointer; padding:12px 16px; background:#fff8f1 !important; border-color:#ffd8b5 !important; }
+        .pending-group-row .group-name { font-weight:700; font-size:16px; }
+        .pending-group-row .group-count { background:#fd7e14; color:#fff; border-radius:999px; padding:4px 11px; font-size:13px; font-weight:700; white-space:nowrap; }
+        .pending-group-row .group-arrow { color:#9a5a1c; font-size:14px; margin-inline-start:6px; }
         .corridor-summary { color:#61718a; font-size:12px; margin-top:7px; }
     </style>
 </head>
@@ -150,6 +157,7 @@
 
         <label class="sr-only" for="task-input">תיאור משימה</label>
         <textarea id="task-input" rows="3" placeholder="הכנס תיאור משימה (כל שורה תהפוך למשימה נפרדת)"></textarea>
+        <div id="task-input-error" class="task-input-error hidden" role="alert"></div>
         <label class="sr-only" for="location-input">מיקום או חדר</label>
         <input type="text" id="location-input" placeholder="מיקום/חדר (אופציונלי)">
         <div class="cross-task-panel">
@@ -177,7 +185,10 @@
         <div id="manager-empty-box" class="empty-state-box hidden"></div>
         <ul id="list-active" class="manager-list"></ul>
 
-        <h3 style="border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 30px; color: #fd7e14;">ממתינות לאישור / בעיות מדווחות</h3>
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px; gap: 10px;">
+            <h3 style="margin: 0; color: #fd7e14; border: none; padding: 0;">ממתינות לאישור / בעיות מדווחות</h3>
+            <button id="toggle-pending-group-btn" class="pending-group-toggle" type="button" aria-pressed="false" onclick="togglePendingGrouped()">לפי מסדרון</button>
+        </div>
         <ul id="list-pending" class="manager-list"></ul>
 
         <!-- משימות שבוצעו היום -->
@@ -332,6 +343,32 @@
                     return new Date(b.task.completedAt) - new Date(a.task.completedAt);
                 })
                 .map(entry => entry.task);
+        }
+
+        const PENDING_GROUPED_KEY = 'maintenance-manager-pending-grouped-v1';
+        let pendingGrouped = (() => { try { return localStorage.getItem(PENDING_GROUPED_KEY) === '1'; } catch (e) { return false; } })();
+        const expandedPendingGroups = new Set();
+
+        function pendingGroupKey(task) {
+            const loc = parseTaskLocation(task.textHe);
+            return loc ? String(loc.corridor) : 'none';
+        }
+
+        function togglePendingGrouped() {
+            pendingGrouped = !pendingGrouped;
+            expandedPendingGroups.clear();
+            try { localStorage.setItem(PENDING_GROUPED_KEY, pendingGrouped ? '1' : '0'); } catch (e) {}
+            renderAll();
+        }
+
+        function togglePendingGroup(key) {
+            if (expandedPendingGroups.has(key)) expandedPendingGroups.delete(key);
+            else expandedPendingGroups.add(key);
+            renderAll();
+        }
+
+        function hasWords(line) {
+            return /\p{L}/u.test(String(line || ''));
         }
 
         function applySmartEmojis(text) {
@@ -519,6 +556,16 @@
                 setConnectionState('error', 'הוסף לפחות מסדרון אחד למשימת הרוחב.');
                 return;
             }
+
+            const numberOnlyLine = input.split('\n').map(l => l.trim()).find(l => l !== '' && !hasWords(l));
+            if (numberOnlyLine) {
+                const inputError = document.getElementById('task-input-error');
+                inputError.textContent = `השורה "${numberOnlyLine}" היא בלי מילים. כתוב באותה שורה גם מה התקלה.`;
+                inputError.classList.remove('hidden');
+                document.getElementById('task-input').focus();
+                return;
+            }
+            document.getElementById('task-input-error').classList.add('hidden');
 
             if (location) {
                 input = input.split('\n').map(l => `[${location}] ${l}`).join('\n');
@@ -715,7 +762,7 @@
             }
 
             // עדכון רשימת ממתינות לאישור עם כפתור "החזר לטיפול"
-            listPending.innerHTML = pending.map(task => {
+            const renderPendingItem = task => {
                 const waitText = getDaysWaitingHe(task);
                 const textWithEmoji = applySmartEmojis(esc(task.textHe));
                 const isIssue = task.status === 'issue_pending';
@@ -742,7 +789,30 @@
                 }
                 html += `</li>`;
                 return html;
-            }).join('');
+            };
+            const groupBtn = document.getElementById('toggle-pending-group-btn');
+            if (groupBtn) groupBtn.setAttribute('aria-pressed', String(pendingGrouped));
+            if (pendingGrouped) {
+                const groups = [];
+                pending.forEach(task => {
+                    const key = pendingGroupKey(task);
+                    let group = groups.find(g => g.key === key);
+                    if (!group) { group = { key, items: [] }; groups.push(group); }
+                    group.items.push(task);
+                });
+                listPending.innerHTML = groups.map(group => {
+                    const open = expandedPendingGroups.has(group.key);
+                    const name = group.key === 'none' ? 'בלי מיקום' : `מסדרון ${group.key}`;
+                    const count = group.items.length === 1 ? 'תקלה אחת' : `${group.items.length} תקלות`;
+                    const row = `<li class="pending-group-row" role="button" tabindex="0" aria-expanded="${open}" onclick="togglePendingGroup('${group.key}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePendingGroup('${group.key}');}">
+                        <span class="group-name">${name}<span class="group-arrow" aria-hidden="true">${open ? '▾' : '◂'}</span></span>
+                        <span class="group-count">${count}</span>
+                    </li>`;
+                    return row + (open ? group.items.map(renderPendingItem).join('') : '');
+                }).join('');
+            } else {
+                listPending.innerHTML = pending.map(renderPendingItem).join('');
+            }
 
             // רשימת טופלו היום
             listDoneToday.innerHTML = doneTodayTasks.map(task => {

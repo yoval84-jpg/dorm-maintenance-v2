@@ -28,6 +28,19 @@
     ['212 זרם חלש במקלחת', 'pending_confirm', 6],
     ['114 לסדר את הדלת', 'pending_confirm', 5],
     ['331 האור במקלחת', 'pending_confirm', 4],
+    ['111 זרם חלש במים החמים', 'pending_confirm', 3.5],
+    ['113 ברז מטפטף', 'pending_confirm', 3.4],
+    ['121 לסדר את הדלת', 'pending_confirm', 3.3],
+    ['126 נורה בשרותים', 'pending_confirm', 3.2],
+    ['133 מתלה מעילים שבור', 'pending_confirm', 3.1],
+    ['136 ראש טוש', 'pending_confirm', 3],
+    ['216 מנורה בשרותים', 'pending_confirm', 2.9],
+    ['223 ידית בדלת', 'pending_confirm', 2.8],
+    ['231 מכסה ביוב במקלחת', 'pending_confirm', 2.7],
+    ['236 לקבע ארון לקיר', 'pending_confirm', 2.6],
+    ['312 דלת מרפסת', 'pending_confirm', 2.5],
+    ['322 אור במקלחת', 'pending_confirm', 2.4],
+    ['325 אין אור בשרותים', 'pending_confirm', 2.3],
     ['132 מיטה שבורה', 'active', 0],
     ['221 הזרוע בדלת', 'active', 0]
   ];
@@ -36,7 +49,7 @@
     completedAt: status === 'active' ? '' : hoursAgo(h), reasonText: status === 'issue_pending' ? 'חסר חלק' : '',
     reasonPhotoBase64: '', requiresConfirmation: true
   }));
-  try { localStorage.removeItem('maintenance-manager-state-v2'); } catch (e) {}
+  try { localStorage.removeItem('maintenance-manager-state-v2'); localStorage.removeItem('maintenance-manager-cheers-v1'); } catch (e) {}
   window.fetch = async function () {
     return { ok: true, text: async () => JSON.stringify({ ok: true, tasks: JSON.parse(JSON.stringify(tasks)), version: 'mock' }) };
   };
@@ -154,6 +167,16 @@
         .corridor-progress { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
         .corridor-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; background:#f1f4f8; color:#52627a; border:1px solid #dfe5ed; font-size:12px; }
         .corridor-chip.is-done { color:#0f5132; background:#e5f5ed; border-color:#b9e5d1; }
+        .approved-stat { min-width:64px; }
+        .approved-stat strong { display:inline-block; font-size:20px; color:#6c757d; transition:font-size .45s ease, color .45s ease, text-shadow .45s ease; }
+        .approved-stat[data-level="1"] strong { color:#198754; font-size:21px; }
+        .approved-stat[data-level="2"] strong { color:#198754; font-size:24px; text-shadow:0 0 10px rgba(25,135,84,.25); }
+        .approved-stat[data-level="3"] strong { color:#f08c00; font-size:28px; text-shadow:0 0 12px rgba(253,126,20,.35); }
+        .approved-stat[data-level="4"] strong { color:#e8590c; font-size:32px; text-shadow:0 0 16px rgba(232,89,12,.45); }
+        .approved-badge { font-size:14px; margin-inline-start:3px; vertical-align:top; }
+        .approved-stat strong.is-bump { animation:approvedBump .55s ease; }
+        @keyframes approvedBump { 0% { transform:scale(1); } 40% { transform:scale(1.35); } 100% { transform:scale(1); } }
+        @media (prefers-reduced-motion: reduce) { .approved-stat strong { transition:none; } .approved-stat strong.is-bump { animation:none; } }
         .cheer-toast { position:fixed; left:50%; bottom:28px; transform:translate(-50%, 20px); opacity:0; z-index:9999; max-width:min(92vw, 420px); padding:14px 20px; border-radius:18px; background:linear-gradient(135deg, #198754, #20a36b); color:#fff; font-size:17px; font-weight:700; line-height:1.4; text-align:center; box-shadow:0 12px 30px rgba(25,135,84,.35); transition:opacity .35s ease, transform .35s ease; pointer-events:none; }
         .cheer-toast.is-big { background:linear-gradient(135deg, #fd7e14, #f5a623); box-shadow:0 12px 30px rgba(253,126,20,.35); font-size:19px; }
         .cheer-toast.is-visible { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
@@ -189,6 +212,7 @@
             <div><strong id="stat-active" style="font-size:20px; color:#0056b3;">0</strong><br><span style="font-size:12px; color:#666;">מחכות לטיפול</span></div>
             <div><strong id="stat-pending" style="font-size:20px; color:#fd7e14;">0</strong><br><span style="font-size:12px; color:#666;">ממתינות לאישור</span></div>
             <div><strong id="stat-done" style="font-size:20px; color:#198754;">0</strong><br><span style="font-size:12px; color:#666;">טופלו היום</span></div>
+            <div class="approved-stat" id="approved-stat" data-level="0"><strong id="stat-approved">0</strong><span class="approved-badge" id="approved-badge" aria-hidden="true"></span><br><span style="font-size:12px; color:#666;">אושרו היום</span></div>
         </div>
 
         <label class="sr-only" for="task-input">תיאור משימה</label>
@@ -491,12 +515,46 @@
                 showCheer(text, choice.big);
             }
             saveCheerState(state);
+            renderApprovedStat();
+        }
+
+        // מונה "אושרו היום": גדל ונהיה חגיגי יותר ככל שמאשרים יותר.
+        const APPROVED_LEVELS = [
+            { min: 20, level: 4, badge: '🏆' },
+            { min: 10, level: 3, badge: '🌟' },
+            { min: 5, level: 2, badge: '✨' },
+            { min: 1, level: 1, badge: '' },
+            { min: 0, level: 0, badge: '' }
+        ];
+        let lastApprovedShown = null;
+
+        function approvedLevelFor(count) {
+            return APPROVED_LEVELS.find(l => count >= l.min);
+        }
+
+        function renderApprovedStat() {
+            const box = document.getElementById('approved-stat');
+            const num = document.getElementById('stat-approved');
+            const badge = document.getElementById('approved-badge');
+            if (!box || !num) return;
+            const count = loadCheerState().count;
+            const lvl = approvedLevelFor(count);
+            num.textContent = count;
+            box.dataset.level = String(lvl.level);
+            if (badge) badge.textContent = lvl.badge;
+            if (lastApprovedShown !== null && count > lastApprovedShown) {
+                num.classList.remove('is-bump');
+                void num.offsetWidth;
+                num.classList.add('is-bump');
+            }
+            lastApprovedShown = count;
         }
 
         function undoCelebrateConfirm() {
             const state = loadCheerState();
             state.count = Math.max(0, state.count - 1);
             saveCheerState(state);
+            renderApprovedStat();
         }
 
         function hasWords(line) {
@@ -861,6 +919,7 @@
             if(statActive) statActive.innerText = active.length;
             if(statPending) statPending.innerText = pending.length;
             if(statDone) statDone.innerText = countDone;
+            renderApprovedStat();
 
             if (active.length === 0) {
                 emptyBox.innerHTML = `<strong>כל הכבוד! נגמרו המשימות הדחופות!</strong><br><span style="font-size:13px; color:#666;">יש משימות רוחב?</span>`;

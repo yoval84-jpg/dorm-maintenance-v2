@@ -125,3 +125,15 @@ assert.match(files.manager, /undoCelebrateConfirm\(\)/, 'manager: failed confirm
   assert.equal(ctx.choose(st(6), { remainingPending: 4, remainingInCorridor: 2, corridor: 11, now: 1e6 }), null, 'manager: no cheer on ordinary approvals');
   for (const kind of ['allDone', 'milestone', 'corridor']) assert.ok(ctx.lines[kind].length >= 4, `manager: ${kind} needs varied lines`);
 }
+
+// מונה "אושרו היום" שגדל עם ההתקדמות
+assert.match(files.manager, /id="stat-approved"/, 'manager: approved-today counter is missing');
+assert.match(files.manager, /function renderApprovedStat\(\)/, 'manager: approved counter renderer is missing');
+{
+  const start = files.manager.indexOf('const APPROVED_LEVELS');
+  const end = files.manager.indexOf('let lastApprovedShown');
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${files.manager.slice(start, end)}; this.lvl = c => APPROVED_LEVELS.find(l => c >= l.min).level;`, ctx);
+  assert.deepEqual([0, 1, 4, 5, 9, 10, 19, 20, 50].map(ctx.lvl).join(','), '0,1,1,2,2,3,3,4,4', 'manager: approved counter levels');
+}

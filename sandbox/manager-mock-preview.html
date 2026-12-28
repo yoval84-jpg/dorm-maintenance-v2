@@ -186,8 +186,6 @@
         .approved-stat[data-level="4"] strong { color:#fff; transform:scale(1.2); }
         .approved-stat[data-level="5"] .stat-num { background:#d6336c; }
         .approved-stat[data-level="5"] strong { color:#fff; transform:scale(1.25); }
-        .plus-one { position:absolute; top:-4px; left:50%; transform:translateX(-50%); color:#198754; font-family:'Rubik', sans-serif; font-weight:800; font-size:15px; pointer-events:none; animation:plusOne .9s ease-out forwards; }
-        @keyframes plusOne { 0% { opacity:0; translate:0 6px; } 20% { opacity:1; } 100% { opacity:0; translate:0 -26px; } }
         .approved-badge { position:absolute; top:-6px; inset-inline-end:-8px; font-size:15px; line-height:1; }
         .approved-stat strong.is-bump { animation:approvedBump .55s ease; }
         @keyframes approvedBump { 0% { scale:1; } 40% { scale:1.3; } 100% { scale:1; } }
@@ -197,12 +195,12 @@
         .cheer-toast.is-visible { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
         @media (prefers-reduced-motion: reduce) { .cheer-toast { transition:opacity .2s; transform:translate(-50%, 0); } }
         .task-input-error { margin:-8px 0 14px; padding:9px 12px; border-radius:10px; background:#fff5f5; color:#b02a37; border:1px solid #ffcaca; font-size:14px; }
-        .pending-group-toggle { width:auto; margin:0; padding:7px 12px; font-size:13px; border-radius:10px; background:#eef3fb; color:#3d5c8e; border:1px solid #dce6f5; white-space:nowrap; cursor:pointer; }
-        .pending-group-toggle[aria-pressed="true"] { background:#fd7e14; color:#fff; border-color:#fd7e14; }
-        .manager-list li.pending-group-row { align-items:center; cursor:pointer; padding:12px 16px; background:#fff8f1 !important; border-color:#ffd8b5 !important; }
-        .pending-group-row .group-name { font-weight:700; font-size:16px; }
-        .pending-group-row .group-count { background:#fd7e14; color:#fff; border-radius:999px; padding:4px 11px; font-size:13px; font-weight:700; white-space:nowrap; }
-        .pending-group-row .group-arrow { color:#9a5a1c; font-size:14px; margin-inline-start:6px; }
+        .manager-list li.corridor-label { display:block; padding:2px 4px 0 !important; margin:12px 0 4px; background:transparent !important; border:0 !important; box-shadow:none !important; font-size:12px; font-weight:700; color:#9a6b3c; transform:none !important; }
+        .manager-list li.corridor-label:first-child { margin-top:2px; }
+        .pending-count-label { font-size:14px; color:#9a6b3c; font-weight:600; }
+        .plus-float { position:fixed; z-index:10001; color:#198754; font-family:'Rubik', sans-serif; font-weight:800; font-size:22px; pointer-events:none; transform:translate(-50%, -50%); animation:plusFloat .9s ease-out forwards; }
+        @keyframes plusFloat { 0% { opacity:0; translate:0 4px; } 15% { opacity:1; } 100% { opacity:0; translate:0 -48px; } }
+        @media (prefers-reduced-motion: reduce) { .plus-float { animation:none; opacity:0; } }
         .corridor-summary { color:#61718a; font-size:12px; margin-top:7px; }
     </style>
 </head>
@@ -256,15 +254,15 @@
         <div id="add-photo-preview-wrap"></div>
         <button class="btn-blue" id="add-btn" onclick="addTasks()">הוסף משימות</button>
 
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px; gap: 10px;">
+            <h3 style="margin: 0; color: #fd7e14; border: none; padding: 0;">ממתינות לאישור / בעיות מדווחות <span id="pending-count-label" class="pending-count-label"></span></h3>
+            <button id="toggle-pending-btn" class="toggle-history-btn" type="button" aria-expanded="true" aria-controls="list-pending" onclick="togglePendingList()">⬆️<span class="sr-only">הצג או הסתר תקלות שממתינות לאישור</span></button>
+        </div>
+        <ul id="list-pending" class="manager-list"></ul>
+
         <h3 style="border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 30px;">משימות פעילות (ניתן לגרור לשינוי סדר)</h3>
         <div id="manager-empty-box" class="empty-state-box hidden"></div>
         <ul id="list-active" class="manager-list"></ul>
-
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px; gap: 10px;">
-            <h3 style="margin: 0; color: #fd7e14; border: none; padding: 0;">ממתינות לאישור / בעיות מדווחות</h3>
-            <button id="toggle-pending-group-btn" class="pending-group-toggle" type="button" aria-pressed="false" onclick="togglePendingGrouped()">לפי מסדרון</button>
-        </div>
-        <ul id="list-pending" class="manager-list"></ul>
 
         <!-- משימות שבוצעו היום -->
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; margin-top: 30px; padding-bottom: 5px;">
@@ -420,26 +418,28 @@
                 .map(entry => entry.task);
         }
 
-        const PENDING_GROUPED_KEY = 'maintenance-manager-pending-grouped-v1';
-        let pendingGrouped = (() => { try { return localStorage.getItem(PENDING_GROUPED_KEY) === '1'; } catch (e) { return false; } })();
-        const expandedPendingGroups = new Set();
+        const PENDING_COLLAPSED_KEY = 'maintenance-manager-pending-collapsed-v1';
+        let pendingCollapsed = (() => { try { return localStorage.getItem(PENDING_COLLAPSED_KEY) === '1'; } catch (e) { return false; } })();
 
         function pendingGroupKey(task) {
             const loc = parseTaskLocation(task.textHe);
             return loc ? String(loc.corridor) : 'none';
         }
 
-        function togglePendingGrouped() {
-            pendingGrouped = !pendingGrouped;
-            expandedPendingGroups.clear();
-            try { localStorage.setItem(PENDING_GROUPED_KEY, pendingGrouped ? '1' : '0'); } catch (e) {}
-            renderAll();
+        function togglePendingList() {
+            pendingCollapsed = !pendingCollapsed;
+            try { localStorage.setItem(PENDING_COLLAPSED_KEY, pendingCollapsed ? '1' : '0'); } catch (e) {}
+            applyPendingCollapsed();
         }
 
-        function togglePendingGroup(key) {
-            if (expandedPendingGroups.has(key)) expandedPendingGroups.delete(key);
-            else expandedPendingGroups.add(key);
-            renderAll();
+        function applyPendingCollapsed() {
+            const list = document.getElementById('list-pending');
+            const btn = document.getElementById('toggle-pending-btn');
+            if (list) list.classList.toggle('hidden', pendingCollapsed);
+            if (btn) {
+                btn.setAttribute('aria-expanded', String(!pendingCollapsed));
+                btn.firstChild.textContent = pendingCollapsed ? '⬇️' : '⬆️';
+            }
         }
 
         // פרגונים מתחלפים למי שמאשר תקלות. מופיעים לרגע ונעלמים.
@@ -515,16 +515,19 @@
             try { confetti({ ...opts, origin: { y: 0.7 }, zIndex: 10000, disableForReducedMotion: true }); } catch (e) {}
         }
 
-        // "+1" קטן שעולה מהמונה בכל אישור.
-        function floatPlusOne() {
-            const box = document.querySelector('#approved-stat .stat-num');
-            if (!box || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+        // "+1" שעולה מכפתור האישור עצמו, איפה שהעין נמצאת.
+        function floatPlusOneAt(el) {
+            if (!el || !el.getBoundingClientRect) return;
+            if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const rect = el.getBoundingClientRect();
             const plus = document.createElement('span');
-            plus.className = 'plus-one';
+            plus.className = 'plus-float';
             plus.textContent = '+1';
             plus.setAttribute('aria-hidden', 'true');
-            box.appendChild(plus);
-            setTimeout(() => plus.remove(), 900);
+            plus.style.left = (rect.left + rect.width / 2) + 'px';
+            plus.style.top = (rect.top + rect.height / 2) + 'px';
+            document.body.appendChild(plus);
+            setTimeout(() => plus.remove(), 950);
         }
 
         function showCheer(text, big) {
@@ -593,7 +596,6 @@
                 num.classList.remove('is-bump');
                 void num.offsetWidth;
                 num.classList.add('is-bump');
-                floatPlusOne();
             }
             lastApprovedShown = count;
         }
@@ -1024,36 +1026,26 @@
                 } else {
                     // כפתור אישור ירוק ולמטה כפתור החזר לטיפול כתום
                     html += `<div style="display:flex; flex-direction:column; gap:5px; min-width:110px;">
-                        <button class="btn-green" style="width:100%; padding:8px; margin:0; font-size:14px;" onclick="confirmArchive('${task.id}')">✅ אישור</button>
+                        <button class="btn-green" style="width:100%; padding:8px; margin:0; font-size:14px;" onclick="confirmArchive('${task.id}', this)">✅ אישור</button>
                         <button class="btn-gray" style="width:100%; padding:8px; margin:0; font-size:14px; background:#fd7e14;" onclick="resubmitTask('${task.id}')">↩️ החזר לטיפול</button>
                     </div>`;
                 }
                 html += `</li>`;
                 return html;
             };
-            const groupBtn = document.getElementById('toggle-pending-group-btn');
-            if (groupBtn) groupBtn.setAttribute('aria-pressed', String(pendingGrouped));
-            if (pendingGrouped) {
-                const groups = [];
-                pending.forEach(task => {
-                    const key = pendingGroupKey(task);
-                    let group = groups.find(g => g.key === key);
-                    if (!group) { group = { key, items: [] }; groups.push(group); }
-                    group.items.push(task);
-                });
-                listPending.innerHTML = groups.map(group => {
-                    const open = expandedPendingGroups.has(group.key);
-                    const name = group.key === 'none' ? 'בלי מיקום' : `מסדרון ${group.key}`;
-                    const count = group.items.length === 1 ? 'תקלה אחת' : `${group.items.length} תקלות`;
-                    const row = `<li class="pending-group-row" role="button" tabindex="0" aria-expanded="${open}" onclick="togglePendingGroup('${group.key}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePendingGroup('${group.key}');}">
-                        <span class="group-name">${name}<span class="group-arrow" aria-hidden="true">${open ? '▾' : '◂'}</span></span>
-                        <span class="group-count">${count}</span>
-                    </li>`;
-                    return row + (open ? group.items.map(renderPendingItem).join('') : '');
-                }).join('');
-            } else {
-                listPending.innerHTML = pending.map(renderPendingItem).join('');
-            }
+            let lastGroupKey = null;
+            listPending.innerHTML = pending.map(task => {
+                const key = pendingGroupKey(task);
+                let label = '';
+                if (key !== lastGroupKey) {
+                    label = `<li class="corridor-label" aria-hidden="true">${key === 'none' ? 'בלי מיקום' : 'מסדרון ' + key}</li>`;
+                    lastGroupKey = key;
+                }
+                return label + renderPendingItem(task);
+            }).join('');
+            const pendingCountLabel = document.getElementById('pending-count-label');
+            if (pendingCountLabel) pendingCountLabel.textContent = pending.length ? `(${pending.length})` : '';
+            applyPendingCollapsed();
 
             // רשימת טופלו היום
             listDoneToday.innerHTML = doneTodayTasks.map(task => {
@@ -1143,7 +1135,8 @@
             if (!result || !result.ok) { tasks = backup; saveCachedState(); renderAll(); await syncFromCloud(); }
         }
 
-        async function confirmArchive(id) {
+        async function confirmArchive(id, sourceEl) {
+            if (sourceEl) floatPlusOneAt(sourceEl);
             const t = tasks.find(x => x.id === id);
             const previousStatus = t && t.status;
             if (t) t.status = 'archived';

@@ -92,9 +92,6 @@ console.log('Sandbox regression checks passed: worker + manager syntax, connecti
 }
 
 // תצוגה מקובצת וחסימת שורה בלי מילים
-assert.match(files.manager, /id="toggle-pending-group-btn"/, 'manager: pending grouped-view toggle is missing');
-assert.match(files.manager, /function togglePendingGroup\(key\)/, 'manager: pending group expand helper is missing');
-assert.match(files.manager, /class="pending-group-row" role="button" tabindex="0" aria-expanded/, 'manager: group rows must be keyboard accessible');
 assert.match(files.manager, /id="task-input-error"[^>]*role="alert"/, 'manager: add-task validation message is missing');
 {
   const start = files.manager.indexOf('function hasWords');
@@ -141,4 +138,12 @@ assert.match(files.manager, /function renderApprovedStat\(\)/, 'manager: approve
 assert.match(files.manager, /if \(wasCountedToday\) undoCelebrateConfirm\(id\)/, 'manager: undoing an approval must lower the approved-today count');
 assert.match(files.manager, /canvas-confetti@1\.9\.3/, 'manager: confetti library (same as worker page) is missing');
 assert.match(files.manager, /disableForReducedMotion: true/, 'manager: confetti must respect reduced motion');
-assert.match(files.manager, /function floatPlusOne\(\)/, 'manager: +1 float animation is missing');
+
+// סדר הדף, קיפול, כותרות מסדרון ו-+1 ליד האישור
+assert.ok(files.manager.indexOf('id="list-pending"') < files.manager.indexOf('id="list-active"'), 'manager: pending list must come before active list');
+assert.ok(files.manager.indexOf('id="add-btn"') < files.manager.indexOf('id="list-pending"'), 'manager: pending list must come right after the add form');
+assert.match(files.manager, /id="toggle-pending-btn"[^>]*aria-expanded="true"[^>]*aria-controls="list-pending"/, 'manager: pending list needs a collapse arrow');
+assert.match(files.manager, /class="corridor-label"/, 'manager: corridor headings in the pending list are missing');
+assert.doesNotMatch(files.manager, /toggle-pending-group-btn/, 'manager: grouped-view toggle should be removed');
+assert.match(files.manager, /confirmArchive\('\$\{task\.id\}', this\)/, 'manager: approve button must pass itself for the +1 float');
+assert.match(files.manager, /function floatPlusOneAt\(el\)/, 'manager: +1 float near the approve button is missing');

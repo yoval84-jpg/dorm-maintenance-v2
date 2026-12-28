@@ -424,10 +424,13 @@
             const day = getOperationalDayStart().toISOString();
             try {
                 const saved = JSON.parse(localStorage.getItem(CHEER_STATE_KEY) || '{}');
-                if (saved.day === day) return saved;
-                return { day, count: 0, last: saved.last || {} };
+                if (saved.day === day) {
+                    const ids = Array.isArray(saved.ids) ? saved.ids : [];
+                    return { day, ids, count: ids.length, milestones: Array.isArray(saved.milestones) ? saved.milestones : [], last: saved.last || {} };
+                }
+                return { day, ids: [], count: 0, milestones: [], last: saved.last || {} };
             } catch (e) {
-                return { day, count: 0, last: {} };
+                return { day, ids: [], count: 0, milestones: [], last: {} };
             }
         }
 
@@ -446,7 +449,7 @@
         // מחליט איזה פרגון להציג אחרי אישור. מחזיר null כשאין רגע מיוחד.
         function chooseCheer(state, { remainingPending, remainingInCorridor, corridor, now }) {
             if (remainingPending === 0) return { kind: 'allDone', big: true };
-            if (CHEER_MILESTONES.includes(state.count)) return { kind: 'milestone', big: false };
+            if (CHEER_MILESTONES.includes(state.count) && !(state.milestones || []).includes(state.count)) return { kind: 'milestone', big: false };
             if (corridor && remainingInCorridor === 0 && now - lastCheerAt > 45000) return { kind: 'corridor', big: false };
             return null;
         }
@@ -469,13 +472,15 @@
 
         function celebrateConfirm(task) {
             const state = loadCheerState();
-            state.count += 1;
+            if (!state.ids.includes(task.id)) state.ids.push(task.id);
+            state.count = state.ids.length;
             const loc = parseTaskLocation(task.textHe);
             const corridor = loc ? loc.corridor : null;
             const stillPending = tasks.filter(t => t.status === 'pending_confirm');
             const remainingInCorridor = corridor ? stillPending.filter(t => pendingGroupKey(t) === String(corridor)).length : -1;
             const choice = chooseCheer(state, { remainingPending: stillPending.length, remainingInCorridor, corridor, now: Date.now() });
             if (choice) {
+                if (choice.kind === 'milestone') state.milestones.push(state.count);
                 const text = pickCheerLine(choice.kind, state).replace('{n}', state.count).replace('{c}', corridor);
                 showCheer(text, choice.big);
             }
@@ -515,9 +520,11 @@
             lastApprovedShown = count;
         }
 
-        function undoCelebrateConfirm() {
+        // ביטול אישור (או אישור שנכשל) מוריד את התקלה מהספירה של היום.
+        function undoCelebrateConfirm(id) {
             const state = loadCheerState();
-            state.count = Math.max(0, state.count - 1);
+            state.ids = state.ids.filter(x => x !== id);
+            state.count = state.ids.length;
             saveCheerState(state);
             renderApprovedStat();
         }
@@ -1067,7 +1074,7 @@
             if (t && previousStatus === 'pending_confirm') celebrateConfirm(t);
             const result = await apiPost({ action: 'confirmArchive', id });
             if (!result || !result.ok) {
-                if (t && previousStatus === 'pending_confirm') undoCelebrateConfirm();
+                if (t && previousStatus === 'pending_confirm') undoCelebrateConfirm(id);
                 if (t) t.status = previousStatus;
                 saveCachedState(); renderAll(); await syncFromCloud();
             }
@@ -1094,14 +1101,17 @@
         async function undoHistory(id) {
             const t = tasks.find(x => x.id === id);
             const previousTask = t && { status: t.status, completedAt: t.completedAt, order: t.order };
+            const wasCountedToday = loadCheerState().ids.includes(id);
             if (t) {
                 t.status = 'active';
                 t.order = maxActiveOrder_() + 1;
             }
+            if (wasCountedToday) undoCelebrateConfirm(id);
             saveCachedState();
             renderAll();
             const result = await apiPost({ action: 'undoHistory', id });
             if (!result || !result.ok) {
+                if (wasCountedToday) { const st = loadCheerState(); if (!st.ids.includes(id)) st.ids.push(id); st.count = st.ids.length; saveCheerState(st); }
                 if (t && previousTask) Object.assign(t, previousTask);
                 saveCachedState(); renderAll(); await syncFromCloud();
             }

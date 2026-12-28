@@ -111,7 +111,7 @@ assert.match(files.manager, /id="task-input-error"[^>]*role="alert"/, 'manager: 
 assert.match(files.manager, /id="cheer-toast"[^>]*role="status"/, 'manager: cheer toast element is missing');
 assert.match(files.manager, /function celebrateConfirm\(task\)/, 'manager: confirm celebration is missing');
 assert.match(files.manager, /previousStatus === 'pending_confirm'\) celebrateConfirm\(t\)/, 'manager: confirmArchive must trigger celebration');
-assert.match(files.manager, /undoCelebrateConfirm\(\)/, 'manager: failed confirm must roll back the counter');
+assert.match(files.manager, /undoCelebrateConfirm\(id\)/, 'manager: failed confirm must roll back the counter');
 {
   const start = files.manager.indexOf('const CHEER_MILESTONES');
   const end = files.manager.indexOf('function showCheer');
@@ -137,3 +137,4 @@ assert.match(files.manager, /function renderApprovedStat\(\)/, 'manager: approve
   vm.runInContext(`${files.manager.slice(start, end)}; this.lvl = c => APPROVED_LEVELS.find(l => c >= l.min).level;`, ctx);
   assert.deepEqual([0, 1, 4, 5, 9, 10, 19, 20, 50].map(ctx.lvl).join(','), '0,1,1,2,2,3,3,4,4', 'manager: approved counter levels');
 }
+assert.match(files.manager, /if \(wasCountedToday\) undoCelebrateConfirm\(id\)/, 'manager: undoing an approval must lower the approved-today count');

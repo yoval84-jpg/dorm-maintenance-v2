@@ -307,6 +307,33 @@
             return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         }
 
+        // מיון רשימת "ממתין לווידוא" לפי מסדרון ואז לפי חדר, כדי לעבור לאשר ברצף.
+        // המיקום נלקח מתוך תיאור התקלה: מספר חדר בן 3 ספרות (למשל 132 = מסדרון 13, חדר 132)
+        // או "מסדרון 33". תקלה בלי מיקום עולה לראש הרשימה. בתוך אותו מקום: החדשה קודם.
+        function parseTaskLocation(text) {
+            const value = String(text == null ? '' : text);
+            const roomMatch = /(?<!\d)([1-3][1-3]\d)(?!\d)/.exec(value);
+            const corridorMatch = /מסדרון\s*([1-3][1-3])(?!\d)/.exec(value);
+            const room = roomMatch ? { index: roomMatch.index, corridor: Number(roomMatch[1].slice(0, 2)), room: Number(roomMatch[1]) } : null;
+            const corridor = corridorMatch ? { index: corridorMatch.index, corridor: Number(corridorMatch[1]), room: 0 } : null;
+            if (room && corridor) return room.index <= corridor.index ? room : corridor;
+            return room || corridor;
+        }
+
+        function sortPendingByLocation(list) {
+            return list
+                .map(task => ({ task, loc: parseTaskLocation(task.textHe) }))
+                .sort((a, b) => {
+                    if (!a.loc !== !b.loc) return a.loc ? 1 : -1;
+                    if (a.loc && b.loc) {
+                        if (a.loc.corridor !== b.loc.corridor) return a.loc.corridor - b.loc.corridor;
+                        if (a.loc.room !== b.loc.room) return a.loc.room - b.loc.room;
+                    }
+                    return new Date(b.task.completedAt) - new Date(a.task.completedAt);
+                })
+                .map(entry => entry.task);
+        }
+
         function applySmartEmojis(text) {
             let res = text;
             if (/(מים|נזילה|פיצוץ|ברז|אסלה|שירותים|מקלחת|כיור|ביוב|צינור)/i.test(res)) res = '💧 ' + res;
@@ -634,8 +661,7 @@
             const emptyBox = document.getElementById('manager-empty-box');
 
             const active = tasks.filter(t => t.status === 'active').sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0));
-            const pending = tasks.filter(t => t.status === 'pending_confirm' || t.status === 'issue_pending')
-                .sort((a,b)=> new Date(b.completedAt) - new Date(a.completedAt));
+            const pending = sortPendingByLocation(tasks.filter(t => t.status === 'pending_confirm' || t.status === 'issue_pending'));
             const history = tasks.filter(t => t.status === 'archived')
                 .sort((a,b)=> new Date(b.completedAt) - new Date(a.completedAt));
 

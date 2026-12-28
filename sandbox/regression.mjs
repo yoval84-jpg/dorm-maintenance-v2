@@ -64,3 +64,29 @@ assert.match(files.worker, /cross-task-ready/, 'worker: cross-task handoff state
 assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /requestUrl\.origin !== self\.location\.origin/, 'service worker must not cache cross-origin API responses');
 
 console.log('Sandbox regression checks passed: worker + manager syntax, connectivity, offline, image, deletion and accessibility safeguards.');
+
+// מיון "ממתין לווידוא" לפי מסדרון ואז חדר (נתוני דמה בלבד)
+{
+  const start = files.manager.indexOf('function parseTaskLocation');
+  const end = files.manager.indexOf('function applySmartEmojis');
+  assert.ok(start > 0 && end > start, 'manager: pending location sort helpers are missing');
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${files.manager.slice(start, end)}; this.parse = parseTaskLocation; this.sort = sortPendingByLocation;`, ctx);
+  const at = day => new Date(2026, 11, day).toISOString();
+  const mock = [
+    { id: 'a', textHe: '312 ידית בדלת', completedAt: at(1) },
+    { id: 'b', textHe: 'לסדר אור בחדר כביסה', completedAt: at(2) },
+    { id: 'c', textHe: '💧 124 נזילה בכיור', completedAt: at(3) },
+    { id: 'd', textHe: 'המעקה במסדרון 31 שבור', completedAt: at(4) },
+    { id: 'e', textHe: 'חדר 118- מזגן מטפטף', completedAt: at(5) },
+    { id: 'f', textHe: '124 אור במקלחת', completedAt: at(6) },
+    { id: 'g', textHe: 'בחדר 225 ו 221 אין מים חמים', completedAt: at(7) },
+    { id: 'h', textHe: 'מושב האסלה נופל', completedAt: at(8) },
+  ];
+  assert.deepEqual(ctx.sort(mock).map(t => t.id).join(''), 'hbefcgda',
+    'manager: pending list must put tasks without location first, then corridor, then room, newest first within a room');
+  assert.equal(ctx.parse('1234 מספר ארוך'), null, 'manager: long numbers are not rooms');
+  assert.equal(ctx.parse('חדר 145'), null, 'manager: room digits outside 1-3 are not rooms');
+  assert.equal(ctx.parse('מסדרון 22 נורה').corridor, 22, 'manager: corridor-only location must be parsed');
+}

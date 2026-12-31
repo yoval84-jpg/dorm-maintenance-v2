@@ -601,6 +601,33 @@
             document.body.removeChild(link);
         }
 
+        // תקלה שהגיעה מ־FIX: מודיעים לו מיד שהמשימה סומנה, במקום שיבדוק כל כמה דקות.
+        // נשלח רק מזהה. דיווח שלא התקבל נשמר ונשלח שוב. כשל כאן לא משפיע על האפליקציה.
+        const FIX_URL = 'https://focus-maintenance-test.daily-boarding-report.workers.dev/api/haim-sync/marked';
+        const FIX_QUEUE_KEY = 'maintenance-fix-queue-v1';
+        const FIX_ACTIONS = ['markFixed', 'reportIssue', 'confirmArchive', 'deleteTask', 'resubmitTask', 'undoHistory'];
+        let fixSending = false;
+        function readFixQueue() {
+            try { const list = JSON.parse(localStorage.getItem(FIX_QUEUE_KEY)); return Array.isArray(list) ? list : []; } catch (_) { return []; }
+        }
+        function saveFixQueue(list) {
+            try { localStorage.setItem(FIX_QUEUE_KEY, JSON.stringify(list.slice(-50))); } catch (_) {}
+        }
+        async function notifyFix(payload) {
+            if (payload && payload.id && FIX_ACTIONS.includes(payload.action))
+                saveFixQueue([...readFixQueue(), { id: payload.id, action: payload.action, key: Date.now() + '-' + Math.random() }]);
+            if (fixSending) return;
+            fixSending = true;
+            try {
+                for (let item; (item = readFixQueue()[0]);) {
+                    const response = await fetch(FIX_URL, { method: 'POST', keepalive: true, body: JSON.stringify({ id: item.id, action: item.action }) });
+                    if (response.status >= 500) break;
+                    saveFixQueue(readFixQueue().filter(other => other.key !== item.key));
+                }
+            } catch (_) { /* יישלח שוב בפתיחה הבאה או כשהחיבור חוזר */ }
+            fixSending = false;
+        }
+
         async function apiPost(payload) {
             let result;
             if (!navigator.onLine) {
@@ -622,6 +649,7 @@
                 setConnectionState('error', 'השרת דחה את השינוי. הנתונים שוחזרו.');
             } else {
                 setConnectionState('online', 'השינוי נשמר');
+                notifyFix(payload);
             }
             return result;
         }
@@ -1207,6 +1235,8 @@
 
         window.onload = () => { loadCachedState(); syncFromCloud(); };
         window.addEventListener('offline', () => setConnectionState('offline', 'אין חיבור לרשת. מוצגים נתונים שמורים.'));
+        window.addEventListener('load', () => notifyFix());
+        window.addEventListener('online', () => notifyFix());
         window.addEventListener('online', () => { setConnectionState('syncing', 'החיבור חזר. מסנכרן...'); syncFromCloud(); });
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape') {
